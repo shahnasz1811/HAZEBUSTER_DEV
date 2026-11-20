@@ -100,6 +100,13 @@ namespace HazeBuster.Art
         [Tooltip("Left where a fire burned out. Lies flat on the ground. Empty = placeholder.")]
         public Sprite scorchedMark;
 
+        [Header("Shelter trees (acid rain cover)")]
+        [Tooltip("A tree that gives cover from acid rain. Stands upright with its bottom edge on the ground. Empty = generated placeholder.")]
+        public Sprite shelterTree;
+
+        [Tooltip("What is left when a shelter tree has corroded and collapsed (a stump). Empty = generated placeholder.")]
+        public Sprite collapsedTree;
+
         [Header("Shadows")]
         [Range(0f, 1f)]
         public float shadowOpacity = 0.35f;

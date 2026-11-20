@@ -95,7 +95,15 @@ namespace HazeBuster.Enemies
             float spawnDist = Mathf.Max(spawnRadius, currentVision + 3.0f);
 
             Vector2 spawnPos = FindSpawnPosition(playerTransform.position, spawnDist);
+            SpawnEnemyAt(spawnPos, runProgress);
+        }
 
+        /// <summary>
+        /// Spawns one enemy suited to the current stage of the run (0 = start, 1 = boss time) at an exact
+        /// point. Returns it, or null if nothing could be spawned.
+        /// </summary>
+        public GameObject SpawnEnemyAt(Vector2 spawnPos, float runProgress)
+        {
             // Pick enemy type based on run progress (Wave timeline)
             GameObject prefabToSpawn = emberPrefab;
 
@@ -137,7 +145,25 @@ namespace HazeBuster.Enemies
                 }
 
                 activeEnemies.Add(enemyObj);
+                return enemyObj;
             }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Spawns one enemy in a ring at this distance around a point. Used by the acid rain shelter siege
+        /// to surround a player who stays under a tree too long. It ignores the normal enemy cap, so the
+        /// caller limits how many it asks for.
+        /// </summary>
+        public GameObject SpawnSiegeEnemy(Vector2 center, float distance)
+        {
+            float progress = 0f;
+            if (GameManager.Instance != null && GameManager.Instance.runDurationToBoss > 0.01f)
+            {
+                progress = Mathf.Clamp01(GameManager.Instance.currentRunTimer / GameManager.Instance.runDurationToBoss);
+            }
+            return SpawnEnemyAt(FindSpawnPosition(center, distance), progress);
         }
 
         /// <summary>

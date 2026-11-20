@@ -4,6 +4,7 @@ using UnityEngine;
 using HazeBuster.Core;
 using HazeBuster.Player;
 using HazeBuster.Weapons;
+using HazeBuster.Haze;
 
 namespace HazeBuster.Upgrades
 {
@@ -140,6 +141,9 @@ namespace HazeBuster.Upgrades
 
             // 5. Emergency Maintenance
             CreateBuiltInUpgrade("suit_heal", "Emergency Suit Coolant", "Instantly restores 45 suit integrity (HP).", UpgradeType.SuitHeal, 45f, 99);
+
+            // 6. Haze protection
+            CreateBuiltInUpgrade("haze_mask", "Respirator Filter Mask", "Smog exposure builds up 20% slower during haze events.", UpgradeType.RespiratorMask, 0.20f, 3);
         }
 
         private void CreateBuiltInUpgrade(string id, string title, string desc, UpgradeType type, float val, int maxApp, bool isUnlock = false)
@@ -311,6 +315,10 @@ namespace HazeBuster.Upgrades
                         playerController.baseDashCooldown *= (1f - upgrade.value);
                         playerController.ApplyMetaBonuses(); // recalculates cooldown and keeps the permanent Lab bonus
                     }
+                    break;
+
+                case UpgradeType.RespiratorMask:
+                    HazeExposure.Instance?.AddMaskProtection(upgrade.value);
                     break;
 
                 case UpgradeType.SuitHeal:

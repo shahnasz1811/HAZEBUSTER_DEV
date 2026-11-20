@@ -157,6 +157,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Player.PlayerVision
   baseVisionRadius: 6
   currentVisionRadius: 0
+  hazeVisionMultiplier: 1
   innerRadiusRatio: 0.5
   playerLight: {fileID: 0}
   optionalSpriteMask: {fileID: 0}
@@ -212,6 +213,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Player.PlayerController
   baseMoveSpeed: 4.5
   currentMoveSpeed: 4.5
+  speedMultiplier: 1
   mainCamera: {fileID: 519420031}
   weaponMount: {fileID: 1798953169}
   characterRenderer: {fileID: 54150372}
@@ -442,7 +444,7 @@ Camera:
   far clip plane: 1000
   field of view: 60
   orthographic: 1
-  orthographic size: 5
+  orthographic size: 6.7
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -2914,6 +2916,7 @@ MonoBehaviour:
   dropletSpeed: 8
   dropletSize: 0.8
   pierceCount: 1
+  hazeClearRadius: 3.2
 --- !u!1 &1808792988
 GameObject:
   m_ObjectHideFlags: 0

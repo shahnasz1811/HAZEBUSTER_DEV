@@ -265,6 +265,74 @@ New `EnemySpawner` settings under **Gentle Start**: `Grace Period Seconds`, `Ram
 
 Note: the Main Camera in the scene has `Tilt Angle` saved as **50**, so the camera section's default of 35 only applies to a new `CameraFollow`. Change it on the camera if you want 35.
 
+## Haze mechanic (Step 1: Transboundary Haze)
+
+> **Status (19 Nov 2026): written, not compiled or play-tested.** Open the project, let it compile, and read the Console. The two new shaders are the first suspects if anything turns pink.
+
+### What it is
+
+Haze is now a **zone event**, the main hazard of a run. The endless world is cut into big zones (48 units). Each zone repeats its own cycle: **Forecast** (the air turns murky, harmless) then **Active** (thick haze) then **Clearing**. The zone around the world origin always gets an event at 45 s, so the first run meets one. Nothing is stored: events come from the world seed and the zone's coordinates.
+
+The whole system **creates itself** when a scene with a Player loads (`HazeSystem` makes a `_HazeSystem` object). No scene work, no menu item.
+
+### How it plays
+
+| Part | What happens |
+| :--- | :--- |
+| Exposure meter | Thick haze fills it (about 10 s in the thickest haze), clean air empties it. Haze under density 0.30 is harmless, so the forecast is a warning only |
+| Penalties | From about 20 % full the vision circle shrinks (down to half). From about 55 % you slow down (down to 75 %). At 100 % the suit loses 4 HP/s until the meter drops |
+| Dash | The meter does not move while you dash, and the drain pauses |
+| Safe points | While an event is active each zone has 2 spots of clean air with a cyan glow. Standing in one uses it up: it shrinks from 5.6 to 1.2 character heights and is gone after about 10 s (`Drain Per Second` 0.10), so nobody can camp one spot. It stays gone until its event ends (`Regrow Per Second` 0), and new ones appear in new places every cycle |
+| Wind-blocking hollows | Patches where the haze is thinner. Read the smoke to find them. They are not real props yet |
+| Foam Bomb, Peat Sprinkler | Wash the haze away: the foam puddle clears a pocket 1.3 x its radius for its whole life, the sprinkler clears a 3.2-unit circle that follows you. The Water Gun does not |
+| Respirator Filter Mask | New level-up card (3 ranks, 20 % slower exposure each) |
+| HUD | A bar at the bottom centre with a status line ("Haze front approaching (12s)", "TRANSBOUNDARY HAZE - find clean air"), and an arrow to the nearest safe point while you are in danger |
+| Enemies | Fade to a faint ember glow in thick haze or outside the vision circle (barely seen, still visible). Avoid / absorb behaviour is Step 3 |
+
+### How it is drawn
+
+A flat quad on the ground follows the camera and draws the haze with a procedural shader: drifting, domain-warped noise placed by world position (so it never slides), softly banded for a painted look. It sits at sorting order -2: above the ground and props, below the characters. `HazeZoneField` fills a small 64 x 64 density map around the camera every frame (thickness in red, safe-point glow in green) and the shader reads it. The texels are locked to a world grid, so the picture never swims.
+
+The same shader also draws the **vision circle** (the halo lamp): near the player the haze is thinner, outside the circle the world is dark. This replaces the URP Light2D idea, so the haze works on the Built-in pipeline. `PlayerVision.currentVisionRadius` (and the Halogen High-Beam upgrade) now drives it.
+
+Enemies are drawn after the overlay, so a second shader (`Sprite Billboard Haze`) fades them using the same map.
+
+### Files
+
+| File | Role |
+| :--- | :--- |
+| `Shaders/Resources/HazeBusterHaze.shader` | The haze overlay and vision circle |
+| `Shaders/Resources/HazeBusterSpriteBillboardHaze.shader` | Upright sprite shader with the haze fade, used by enemies. A copy of the Billboard shader, kept separate so a mistake only affects enemies |
+| `Haze/HazeSystem.cs` | Creates everything by itself, owns the enemy material and the neutral shader globals |
+| `Haze/HazeZoneField.cs` | Zones, event cycles, safe points, hollows, density at a point, the density map |
+| `Haze/HazeClearer.cs` | Clear pockets from the Foam Bomb and the Sprinkler |
+| `Haze/HazeExposure.cs` | The meter, the penalties, the mask |
+| `Haze/HazeOverlay.cs` | The quad, the density map texture, the look settings |
+| `Haze/HazeHud.cs` | The bar, the status line and the arrow. Builds its own canvas |
+| Edited | `PlayerHealth` (`TakeEnvironmentDamage`: no hurt flash, no 1 s protection), `PlayerController` (`speedMultiplier`), `PlayerVision` (`EffectiveRadius`), `EnemyBase` (haze look), `FoamPuddle`, `PeatSprinkler`, `UpgradeType` and `UpgradeManager` (Respirator Filter Mask) |
+
+### Tuning (everything is in the Inspector of `_HazeSystem` while playing)
+
+- **Too dark or too foggy:** `HazeOverlay` > `Outside Darkness` (0.5), `Haze Max Opacity` (0.88), `Vision Haze Clear` (0.6). Set `Outside Darkness` to 0 to see the haze alone.
+- **Look:** colours, `Noise Scale`, `Noise Strength`, `Wind`, `Stylize`, `Bands`.
+- **Event rhythm:** `HazeZoneField` > `First Event Delay`, cycle lengths, `Event Chance`, forecast, active and clearing seconds. Switch `Random Seed` off to get the same world every run (set `Seed`).
+- **Difficulty:** `HazeExposure` > `Fill Per Second`, `Recover Per Second`, `Drain Per Second`, the two minimum multipliers.
+- **Enemy fade:** the `Sprite Billboard Haze` material values (`Min Visibility`, `Min Alpha`, `Glow Strength`). The material is created at runtime, so change the defaults at the top of that shader file.
+
+### Things to know
+
+- **Not compiled.** If sprites stay normal and the Console says a shader was not found, the shader failed to compile. Open it in the Project window to see the error. Enemies then keep their normal look.
+- **Always-on darkness.** Outside the vision circle the world is dark even with no event (Outside Darkness 0.5). That is the GDD's limited vision, but it makes the whole game darker than before, so tune it first.
+- **Hollows are invisible rules, not props.** Tying them to trees and rocks from `EnvironmentStreamer` comes with Acid Rain, which needs real shelter.
+- **Dew and projectiles** are drawn above the haze, so they stay visible. Burning ground and ground marks sit under it and get fogged.
+- **Boss:** it uses the enemy fade too. Phase 2's "Haze Smother" is not connected to this system yet.
+- **Safe points move.** They are placed again every cycle and vanish when their event fades, so the player cannot camp one for the whole run.
+
+### Next (Steps 2 and 3)
+
+2. **Acid Rain** on the same zone system: forecast, rain damage, real tree shelter that corrodes, enemies that corner you if you stay.
+3. **Enemies:** Embers avoid the haze, Gambut and Burned Stumps feed on it (stronger, faster) and hunt you inside it. Boss Phase 2 hooks into the haze.
+
 ## Known issues
 
 Numbers come from the 1 Nov 2026 audit and are kept stable so other notes can refer to them.
@@ -307,9 +375,9 @@ Also found and fixed while working (not in the original list):
 | 3.1 Controls | Done | `Esc` pauses, but no pause menu is shown. |
 | 3.2 Dash base and invulnerability | Partial | Invulnerability now works (item 7 fixed). Distance is 3.2 units, not 4.5 (item 12). |
 | 3.2 Hydro-Dash, Steam Burst, Double Tank, Turbo Turbine | Partial | Steam Burst and extra charges work. Trail is invisible. Turbine stacking differs. |
-| 4 Smoky ambience and vision circle | Missing | Needs URP 2D lights. `PlayerVision` only drives a `Light2D` if one exists, and this project has none. |
-| 4 Glow and crackle outside the vision circle | Missing | |
-| 4 High-Beam Halogen | Partial | The radius value is upgraded, but nothing visible changes without a Light2D. |
+| 4 Smoky ambience and vision circle | Done (new, not compiled) | The haze overlay shader draws the dark ambience and the vision circle. No URP needed. See [Haze mechanic](#haze-mechanic-step-1-transboundary-haze). |
+| 4 Glow and crackle outside the vision circle | Partial | Enemies glow faintly as embers outside the circle. No crackle sound. |
+| 4 High-Beam Halogen | Done (new, not compiled) | The radius upgrade now changes the visible circle. |
 | 4 Thermal Visor, Fog Penetrator | Missing | |
 | 5 Water Gun: fire rate, multi-shot, size, pierce | Done | Multi-shot adds one stream per rank rather than the 1, 2, 3, 5 table. |
 | 5 Water Gun: Water Pressure | Missing | Velocity and knockback are not upgradable. |
@@ -336,7 +404,7 @@ A full overhaul was started on 1 Nov 2026. The audit is finished and the Foundat
 - [ ] Enemies: GDD behaviours, data-driven wave timeline, difficulty scaling, three-phase boss
 - [ ] Upgrades: ranks, weighted rolls, evolutions, reroll, polished 3-card menu, pause screen showing the current build
 - [ ] Meta-progression: Eco-Research Lab screen, JSON save, GDD perk values
-- [ ] Haze: a vision overlay that works without URP, with glow for enemies outside the circle
+- [x] Haze, Step 1 (written 19 Nov 2026, not compiled): procedural haze shader and vision circle without URP, zone events, exposure meter, safe points, foam and sprinkler clearing, mask upgrade, HUD, enemy fade. Still to do: Acid Rain (Step 2), enemy avoid and absorb behaviour (Step 3), Thermal Visor and Fog Penetrator
 - [ ] Environment (partly done): streamed props and remembered marks are written (2 Nov 2026, not compiled). Still to do: drifting ash, caps on hazards and dew
 - [ ] One-click "Build Complete Game" editor tool (tags, prefabs, scene, UI)
 - [ ] Final checks and updated setup guide
@@ -361,6 +429,7 @@ A full overhaul was started on 1 Nov 2026. The audit is finished and the Foundat
 | 2 Nov 2026 | Level-up cards never appeared and the game stayed paused. Cause: `UISetupTool` made plain Transforms instead of RectTransforms, so it crashed at `Cards_Container` before building the 3 cards or wiring `UIManager.levelUpPanel` and `upgradeCards`. Fixed in `Editor/UISetupTool.cs` (every UI object gets a RectTransform; safe to re-run to repair the scene; also fixes the stretched backdrop, the health and EXP bar fills and the text sizes). Safety nets: `UI/UIManager.cs` and `Upgrades/UpgradeManager.cs` now log a red error and auto-pick the first upgrade if the menu is missing, so the game can never freeze | Written, **not compiled**. The scene still needs the tool re-run |
 | 13 Nov 2026 | Hell Maiden look, replaceable art, scale and enemy numbers. New: `Art/ArtLibrary.cs`, `Art/ArtSlot.cs`, `Utility/WorldScale.cs`, `Shaders/Resources/HazeBusterEndlessGround.shader`, `Editor/ArtSetupTool.cs`, `Editor/FeelSetupTool.cs`. Rewritten: `Utility/InfiniteGround.cs` (world-anchored endless surface instead of a tiled sprite, which could pop and shimmer). Edited: `Utility/CameraFollow.cs` (default tilt 35), `Environment/EnvironmentStreamer.cs` (props and marks sized in character heights, props stand on their feet, reads the Art Library), `Editor/PixelArtGenerator.cs` (no longer overwrites existing files or touches your own art's import settings), `Enemies/EmberEnemy.cs`, `BurnedStumpEnemy.cs`, `GambutEnemy.cs`, `Boss/FireBoss.cs` and `EnemyBase.cs` (speed, health and damage were forced in `Start()` on every spawn, so Inspector changes did nothing; they now come from the prefab) | Written, **not compiled**. Needs the two menu items run |
 | 13 Nov 2026 | Secondary weapons, after-effects and pacing. Edited: `Upgrades/UpgradeManager.cs` (weapons locked and switched off at the start, unlock cards switch them on), `Weapons/FoamBombProjectile.cs` (adds the missing `FoamPuddle`), `Weapons/FoamPuddle.cs` (size and hit area), `Environment/BurningGround.cs` and its prefab (lifetime 6 s), `Enemies/GambutEnemy.cs` and `Gambut.prefab` (drop every 3.5 s), `Enemies/EnemySpawner.cs` (grace period, eased ramp, enemy cap), `Scenes/SampleScene.unity` (run length 600 s, spawn numbers, spawn ring 13, puddle 4 s) | Written, **not compiled** |
+| 19 Nov 2026 | Haze mechanic Step 1 (Transboundary Haze). New: `Haze/` (6 scripts), `Shaders/Resources/HazeBusterHaze.shader`, `HazeBusterSpriteBillboardHaze.shader`. Edited: `Player/PlayerHealth.cs`, `PlayerController.cs`, `PlayerVision.cs`, `Enemies/EnemyBase.cs`, `Weapons/FoamPuddle.cs`, `PeatSprinkler.cs`, `Upgrades/UpgradeType.cs`, `UpgradeManager.cs` | Written, **not compiled** |
 
 Planned approach for the rest: distance-based hit detection instead of physics callbacks, pooled projectiles, enemies and pickups, and one place that combines base, meta and run stat bonuses.
 

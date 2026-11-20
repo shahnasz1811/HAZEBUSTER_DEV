@@ -39,6 +39,9 @@ namespace HazeBuster.Upgrades
         DashCooldown,
 
         // Emergency Maintenance
-        SuitHeal
+        SuitHeal,
+
+        // Haze event protection
+        RespiratorMask
     }
 }

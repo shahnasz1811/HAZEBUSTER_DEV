@@ -87,6 +87,23 @@ namespace HazeBuster.Player
             }
         }
 
+        /// <summary>
+        /// Damage from the environment (smog). It ignores the hurt flash and the 1 s hurt protection, so it
+        /// can tick several times a second. Dash protection still applies.
+        /// </summary>
+        public void TakeEnvironmentDamage(float amount)
+        {
+            if (dashInvulnerable || currentHealth <= 0f || amount <= 0f) return;
+
+            currentHealth = Mathf.Max(0f, currentHealth - amount);
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+
+            if (currentHealth <= 0f)
+            {
+                Die();
+            }
+        }
+
         public void Heal(float amount)
         {
             currentHealth = Mathf.Min(maxHealth, currentHealth + amount);

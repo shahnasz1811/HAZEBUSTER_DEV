@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using HazeBuster.Environment;
 using HazeBuster.Enemies;
+using HazeBuster.Haze;
 
 namespace HazeBuster.Weapons
 {
@@ -16,6 +17,10 @@ namespace HazeBuster.Weapons
         public float damagePerSecond = 25f;
         public float slowMultiplier = 0.4f;
         public float maxRadius = 3f;
+
+        [Header("Haze")]
+        [Tooltip("The puddle washes the haze away in a circle this many times its radius.")]
+        public float hazeClearRadiusScale = 1.3f;
 
         private SpriteRenderer sr;
         private CircleCollider2D col;
@@ -39,6 +44,9 @@ namespace HazeBuster.Weapons
             // The collider radius is in local units and the puddle is scaled up to maxRadius,
             // so use half the sprite width here: the world radius then equals maxRadius.
             col.radius = (sr != null && sr.sprite != null ? sr.sprite.bounds.size.x : 1f) * 0.5f;
+
+            // The foam also washes the haze out of the air around it.
+            HazeClearer.AddPocket(transform.position, radius * hazeClearRadiusScale, puddleDuration);
 
             StartCoroutine(PuddleLifecycle());
         }

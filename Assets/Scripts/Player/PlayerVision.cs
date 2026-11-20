@@ -13,6 +13,15 @@ namespace HazeBuster.Player
         [Header("Vision Circle Settings")]
         public float baseVisionRadius = 6.0f;
         public float currentVisionRadius;
+
+        /// <summary>Set by the haze exposure meter (1 = normal, lower = the smog is closing in). Not saved.</summary>
+        [HideInInspector] public float hazeVisionMultiplier = 1f;
+
+        /// <summary>The radius the haze shader actually draws: the vision radius shrunk by smog exposure.</summary>
+        public float EffectiveRadius
+        {
+            get { return currentVisionRadius * hazeVisionMultiplier; }
+        }
         public float innerRadiusRatio = 0.5f;
 
         [Header("2D Light Component (Drag Light2D here if using URP)")]

@@ -4,6 +4,7 @@ using HazeBuster.Core;
 using HazeBuster.Player;
 using HazeBuster.Environment;
 using HazeBuster.Utility;
+using HazeBuster.Haze;
 
 namespace HazeBuster.Enemies
 {
@@ -52,6 +53,8 @@ namespace HazeBuster.Enemies
 
             // Slanted camera: draw the enemy upright so it is not squashed with the ground.
             SlantedPerspective.MakeUpright(gameObject);
+            // In thick haze or outside the vision circle the enemy fades to a faint ember glow.
+            HazeSystem.ApplyEnemyLook(gameObject);
             if (spriteRenderer == null)
             {
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();

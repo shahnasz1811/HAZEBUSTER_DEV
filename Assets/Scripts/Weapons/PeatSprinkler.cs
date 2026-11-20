@@ -3,6 +3,7 @@
 using UnityEngine;
 using HazeBuster.Upgrades;
 using HazeBuster.Utility;
+using HazeBuster.Haze;
 
 namespace HazeBuster.Weapons
 {
@@ -20,6 +21,10 @@ namespace HazeBuster.Weapons
         public float dropletSize = 0.8f;
         public int pierceCount = 1;
 
+        [Header("Haze")]
+        [Tooltip("The sprinkler's spray washes the haze away in a circle of this radius around the player.")]
+        public float hazeClearRadius = 3.2f;
+
         private float currentAngle = 0f;
 
         private void Start()
@@ -35,6 +40,12 @@ namespace HazeBuster.Weapons
             // Continuous rotation
             currentAngle += rotationSpeed * Time.deltaTime;
             if (currentAngle >= 360f) currentAngle -= 360f;
+
+            // The spray washes the haze out of the air around the player while it is running.
+            if (isUnlocked)
+            {
+                HazeClearer.SetFollowPocket(GetInstanceID(), transform.position, hazeClearRadius);
+            }
         }
 
         protected override bool CanFire()

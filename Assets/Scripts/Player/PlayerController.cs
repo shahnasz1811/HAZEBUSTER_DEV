@@ -16,6 +16,10 @@ namespace HazeBuster.Player
         [Header("Movement")]
         public float baseMoveSpeed = 5f;
         public float currentMoveSpeed;
+        [Tooltip("Set by the haze exposure meter (1 = normal, lower = slowed by smog). Not saved.")]
+        [HideInInspector] public float speedMultiplier = 1f;
+        [Tooltip("Set by the acid rain Acid Soak meter (1 = normal, lower = slowed by acid). Not saved.")]
+        [HideInInspector] public float rainSpeedMultiplier = 1f;
         private Vector2 moveInput;
         private Rigidbody2D rb;
 
@@ -129,7 +133,7 @@ namespace HazeBuster.Player
             // While dashing, the dash coroutine controls the velocity.
             if (!isDashing)
             {
-                rb.linearVelocity = moveInput * currentMoveSpeed;
+                rb.linearVelocity = moveInput * (currentMoveSpeed * speedMultiplier * rainSpeedMultiplier);
             }
 
             KeepInsideArena();

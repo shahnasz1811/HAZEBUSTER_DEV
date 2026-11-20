@@ -18,11 +18,13 @@ namespace HazeBuster.Weapons
         public float damageMultiplier = 1f;
         public float baseFireRate = 2f; // Attacks per second
         public float fireRateMultiplier = 1f;
+        [Tooltip("Set by the acid rain Acid Soak meter (1 = normal, lower = the tank is corroding). Not saved.")]
+        [HideInInspector] public float corrosionMultiplier = 1f;
 
         protected float fireCooldownTimer = 0f;
 
         public float FinalDamage => baseDamage * damageMultiplier;
-        public float FinalFireRate => baseFireRate * fireRateMultiplier;
+        public float FinalFireRate => baseFireRate * fireRateMultiplier * corrosionMultiplier;
 
         protected virtual void Update()
         {
