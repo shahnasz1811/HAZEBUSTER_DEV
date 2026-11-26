@@ -151,6 +151,7 @@ This is my breakdown of the style, based on the description above and common pra
 | :--- | :-: | :--- |
 | `Slanted View` | on | Off = the old flat top-down camera and normal sprites |
 | `Tilt Angle` | 35 | Degrees away from straight down |
+| `Yaw Angle` | 0 | Turn of the view around the vertical axis, -180 to 180. See [Rotating the view](#rotating-the-view-yaw-angle) |
 | `Camera Distance` | 20 | Only has to keep the scene inside the clip planes |
 
 | Tilt | Look | Ground squash (cos) |
@@ -161,6 +162,29 @@ This is my breakdown of the style, based on the description above and common pra
 | 60 | True 2:1 isometric ground | 0.50 |
 
 At tilt 35, orthographic size 5 and a 16:9 window the camera sees about 17.8 x 12.2 ground units (flat view: 17.8 x 10), so you see more up and down.
+
+### Rotating the view (Yaw Angle)
+
+> **Status (26 Nov 2026): written, not compiled or play-tested.**
+
+`Yaw Angle` on the Main Camera's `CameraFollow` turns the whole view around the vertical axis, next to `Tilt Angle`. It works at any tilt (even 0) as long as `Slanted View` is on, and it applies live while playing. 0 is exactly the old view. Positive turns the camera counter-clockwise seen from above, so the world appears to turn clockwise on screen.
+
+| Part | What happens at a turned view |
+| :--- | :--- |
+| Controls | W, A, S, D follow the **screen**: W is always up the screen. Aiming (the cursor on the ground) and the dash fallback already worked at any angle |
+| Ground | The endless ground surface turns with the camera, so it still covers the view exactly. The picture is placed by world position in the shader, so it just appears turned |
+| Haze and rain | The haze quad turns the same way. The density map and the prop streamer use the bounding box of the turned view. The rain falls towards the bottom of the screen, not along world Y |
+| Sprites | Characters, enemies, trees and props already face the camera through the billboard shader, so they stay upright. Sprite order follows the camera's depth, so it stays right |
+| HUD arrow | Points the way you must walk on screen |
+| Character flip | By which side of the **screen** the cursor is on |
+
+New helpers in `SlantedPerspective`: `SetYaw`, `YawDegrees`, `CameraRightOnGround`, `CameraUpOnGround`, `ScreenToWorldDirection`, `WorldToScreenDirection`, `ViewYawDegrees`, `VisibleLocalHalfExtents` (the view's size along the screen's own axes). `VisibleHalfExtents` now returns the world-axis bounding box of the view: at yaw 0 it is the same number as before. Anything new that lays things out along the world X and Y axes around the view should use it, and anything that moves along the screen should use the screen helpers.
+
+Things to know:
+- **Flat 2D view (Slanted View off) has no yaw.** Ordinary sprites would turn with the camera, so the setting is ignored there.
+- **At a large yaw you see a bigger bounding box of ground,** so a few more chunks of props load and the haze map covers more. It is cheap, but very large camera zoom plus a turned view loads the most.
+- **Dew pops and foam bomb arcs hop along world Y,** so at a turned view they hop sideways on screen. This is the same art fix as noted under Arcs above (draw a separate height offset).
+- **Tuning:** pick Tilt and Yaw first, then the camera `Size`. Compare the look with your reference and change one at a time. A yaw of 45 with a tilt of 50 gives the classic diagonal 3/4 view.
 
 ### What changed
 
@@ -328,10 +352,69 @@ Enemies are drawn after the overlay, so a second shader (`Sprite Billboard Haze`
 - **Boss:** it uses the enemy fade too. Phase 2's "Haze Smother" is not connected to this system yet.
 - **Safe points move.** They are placed again every cycle and vanish when their event fades, so the player cannot camp one for the whole run.
 
-### Next (Steps 2 and 3)
+### Next (Step 3)
 
-2. **Acid Rain** on the same zone system: forecast, rain damage, real tree shelter that corrodes, enemies that corner you if you stay.
 3. **Enemies:** Embers avoid the haze, Gambut and Burned Stumps feed on it (stronger, faster) and hunt you inside it. Boss Phase 2 hooks into the haze.
+
+## Acid rain mechanic (Step 2)
+
+> **Status (26 Nov 2026): written, not compiled or play-tested.** Open the project, let it compile, and read the Console first. Acid rain was added on top of the haze system above, so the haze notes about the shaders and setup apply here too.
+
+### What it is
+
+Acid rain is the second zone event. A zone now hosts **either** a haze **or** an acid rain in each cycle, never both (`Rain Share` 0.4 = 40 % of events are rain). It uses the same Forecast, Active, Clearing cycle and the same warning HUD. The zone around the world origin gets a haze first (45 s) and a guaranteed acid rain in its next cycle (about 3 to 6 minutes in), so every run meets both. Next to a zone of the other kind the two fade into each other at the border.
+
+### How it plays
+
+| Part | What happens |
+| :--- | :--- |
+| Forecast | Clouds gather and a light drizzle starts (12 s). Harmless: it stays under the Acid Soak threshold of 0.30 |
+| Acid Soak meter | A separate bar. Rain on you fills it (about 8 s in a downpour), cover empties it fast (0.4 per second) |
+| Penalties | From about 20 % full the water tank corrodes: weapons fire slower (down to 65 %). From about 55 % you slow down (down to 80 %). At 100 % the suit loses 4 HP/s until the meter drops. Dashing pauses the meter and the drain, like the smog meter |
+| Shelter trees | Trees give cover in a dry, shaded circle (canopy radius 2 character heights). A tree takes the rain off you completely at its foot and less towards the edge. The shaded circle is always drawn, so you can find cover before it rains |
+| Tree wear | While you shelter under a tree in the rain it corrodes and turns sickly yellow. After about 15 s of use in total it collapses into a stump with no cover. A collapsed tree stays collapsed for the run |
+| Shelter siege | After 4 s under cover, the enemies find you: extra enemies spawn in a ring 7.5 units around the tree, every 3 s at first and every 0.9 s after 14 more seconds, up to 10 at once. Leaving cover runs the siege timer down (2 per second) |
+| HUD | A second bar (Acid Soak) stacks above the smog bar when both show. The status line says what to do: "Acid rain gathering (12s)", "ACID RAIN - take cover under a tree", "Under cover - the tree is corroding (62%)", "THEY'VE FOUND YOU - break out of cover!", "The shelter collapsed - find another tree!". A lime arrow points to the nearest healthy tree while you are in the rain |
+| Rain look | Procedural: a green-grey sky tint, two depths of falling streaks, splash rings on the ground. None falls under a tree |
+
+### Trees
+
+Trees are placed from the world seed in 14-unit cells (55 % of cells have one), so a tree is always in the same place and nothing is stored. They exist all the time, so the forest is part of the world, and only the cells near the player are drawn. Trees have **no collider**: the player and enemies walk through them. They are drawn between the props and the haze, so haze and rain fall over them.
+
+**Your own art:** drag a tree sprite and a stump sprite into the Art Library (`HazeBusterArt`) under **Shelter trees (acid rain cover)**. Until then, generated pixel-art placeholders are used. Run **HazeBuster > Art > Set Up Replaceable Art** if the library does not exist yet. Sprites are scaled to a height in character heights (`ShelterTreeField` > `Height In Characters`), so any pixel size works.
+
+### Files
+
+| File | Role |
+| :--- | :--- |
+| `Haze/ShelterTreeField.cs` | New. Seeded trees, cover queries, wear and collapse, placeholder art |
+| `Haze/AcidRainExposure.cs` | New. The Acid Soak meter, penalties, tree wear and the siege |
+| `Haze/HazeZoneField.cs` | Rewritten. Event types (haze or rain), rain strength at a point, density map channels B (rain) and A (tree cover) |
+| `Haze/HazeHud.cs` | Rewritten. Two bars, a status line for both events, the arrow for safe points and trees |
+| `Haze/HazeOverlay.cs` | New rain look settings (colour, tint, speed, density, slant) |
+| `Haze/HazeSystem.cs` | Also creates the tree field and the Acid Soak meter |
+| `Shaders/Resources/HazeBusterHaze.shader` | Rewritten with the rain layer, tree shade and no-rain-under-canopy |
+| `Enemies/EnemySpawner.cs` | New `SpawnEnemyAt` and `SpawnSiegeEnemy`. Siege enemies count towards the normal enemy cap while alive, so regular spawns pause a little during a siege |
+| `Player/PlayerController.cs` | New `rainSpeedMultiplier` (kept separate from the smog `speedMultiplier`, they multiply) |
+| `Weapons/WeaponBase.cs` | New `corrosionMultiplier`, applied to every weapon's fire rate |
+| `Art/ArtLibrary.cs` | New `shelterTree` and `collapsedTree` slots |
+
+### Tuning (the Inspector of `_HazeSystem` while playing)
+
+- **How often it rains:** `HazeZoneField` > Acid rain > `Rain Share`, forecast, active and clearing seconds. `Guarantee First Rain` off removes the guaranteed one.
+- **How hard it hurts:** `AcidRainExposure` > `Fill Per Second`, `Recover Per Second`, `Drain Per Second`, `Min Fire Rate Multiplier`, `Min Speed Multiplier`.
+- **How much cover there is:** `ShelterTreeField` > `Tree Chance`, `Cell Size`, `Canopy Radius`, `Life Seconds`.
+- **How hard the siege is:** `AcidRainExposure` > Shelter siege: grace, ramp, the two intervals, `Siege Radius`, `Siege Max Enemies`.
+- **Look:** `HazeOverlay` > Acid rain look.
+
+### Things to know
+
+- **Not compiled.** If the rain never shows, the haze shader failed to compile: select it in the Project window to read the error.
+- **No colliders on trees.** Enemies walk through them, and the siege only comes from the spawner. Real obstacles would need colliders and enemy pathing.
+- **Rain does not weaken fire enemies yet.** Rain and enemy interaction, like the haze one, is part of Step 3.
+- **The Respirator Filter Mask does not help against acid.** A matching acid-proof upgrade is not built yet.
+- **Event borders:** at the edge between a haze zone and a rain zone both fade out together, so there is a calm strip in between.
+- **The first guaranteed rain** starts at a random time inside the origin zone's second cycle (about 150 to 210 s in, up to about 6 minutes). Set `First Event Delay` and the cycle lengths if you want it earlier.
 
 ## Known issues
 
@@ -404,7 +487,7 @@ A full overhaul was started on 1 Nov 2026. The audit is finished and the Foundat
 - [ ] Enemies: GDD behaviours, data-driven wave timeline, difficulty scaling, three-phase boss
 - [ ] Upgrades: ranks, weighted rolls, evolutions, reroll, polished 3-card menu, pause screen showing the current build
 - [ ] Meta-progression: Eco-Research Lab screen, JSON save, GDD perk values
-- [x] Haze, Step 1 (written 19 Nov 2026, not compiled): procedural haze shader and vision circle without URP, zone events, exposure meter, safe points, foam and sprinkler clearing, mask upgrade, HUD, enemy fade. Still to do: Acid Rain (Step 2), enemy avoid and absorb behaviour (Step 3), Thermal Visor and Fog Penetrator
+- [x] Haze, Step 1 (written 19 Nov 2026, not compiled): procedural haze shader and vision circle without URP, zone events, exposure meter, safe points, foam and sprinkler clearing, mask upgrade, HUD, enemy fade. Acid Rain (Step 2) was written on 26 Nov 2026 (see its section). Still to do: enemy avoid and absorb behaviour (Step 3), Thermal Visor and Fog Penetrator
 - [ ] Environment (partly done): streamed props and remembered marks are written (2 Nov 2026, not compiled). Still to do: drifting ash, caps on hazards and dew
 - [ ] One-click "Build Complete Game" editor tool (tags, prefabs, scene, UI)
 - [ ] Final checks and updated setup guide
@@ -430,6 +513,8 @@ A full overhaul was started on 1 Nov 2026. The audit is finished and the Foundat
 | 13 Nov 2026 | Hell Maiden look, replaceable art, scale and enemy numbers. New: `Art/ArtLibrary.cs`, `Art/ArtSlot.cs`, `Utility/WorldScale.cs`, `Shaders/Resources/HazeBusterEndlessGround.shader`, `Editor/ArtSetupTool.cs`, `Editor/FeelSetupTool.cs`. Rewritten: `Utility/InfiniteGround.cs` (world-anchored endless surface instead of a tiled sprite, which could pop and shimmer). Edited: `Utility/CameraFollow.cs` (default tilt 35), `Environment/EnvironmentStreamer.cs` (props and marks sized in character heights, props stand on their feet, reads the Art Library), `Editor/PixelArtGenerator.cs` (no longer overwrites existing files or touches your own art's import settings), `Enemies/EmberEnemy.cs`, `BurnedStumpEnemy.cs`, `GambutEnemy.cs`, `Boss/FireBoss.cs` and `EnemyBase.cs` (speed, health and damage were forced in `Start()` on every spawn, so Inspector changes did nothing; they now come from the prefab) | Written, **not compiled**. Needs the two menu items run |
 | 13 Nov 2026 | Secondary weapons, after-effects and pacing. Edited: `Upgrades/UpgradeManager.cs` (weapons locked and switched off at the start, unlock cards switch them on), `Weapons/FoamBombProjectile.cs` (adds the missing `FoamPuddle`), `Weapons/FoamPuddle.cs` (size and hit area), `Environment/BurningGround.cs` and its prefab (lifetime 6 s), `Enemies/GambutEnemy.cs` and `Gambut.prefab` (drop every 3.5 s), `Enemies/EnemySpawner.cs` (grace period, eased ramp, enemy cap), `Scenes/SampleScene.unity` (run length 600 s, spawn numbers, spawn ring 13, puddle 4 s) | Written, **not compiled** |
 | 19 Nov 2026 | Haze mechanic Step 1 (Transboundary Haze). New: `Haze/` (6 scripts), `Shaders/Resources/HazeBusterHaze.shader`, `HazeBusterSpriteBillboardHaze.shader`. Edited: `Player/PlayerHealth.cs`, `PlayerController.cs`, `PlayerVision.cs`, `Enemies/EnemyBase.cs`, `Weapons/FoamPuddle.cs`, `PeatSprinkler.cs`, `Upgrades/UpgradeType.cs`, `UpgradeManager.cs` | Written, **not compiled** |
+| 26 Nov 2026 | Acid rain, Step 2. New: `Haze/ShelterTreeField.cs`, `Haze/AcidRainExposure.cs`. Rewritten: `Haze/HazeZoneField.cs` (event types, rain channels), `Haze/HazeHud.cs` (two bars), `Shaders/Resources/HazeBusterHaze.shader` (rain layer). Edited: `Haze/HazeOverlay.cs`, `Haze/HazeSystem.cs`, `Enemies/EnemySpawner.cs`, `Player/PlayerController.cs`, `Weapons/WeaponBase.cs`, `Art/ArtLibrary.cs`. (Camera yaw is a separate entry below.) Also earlier on 20 Nov: safe points now shrink and run out while you stand in them (`Haze/HazeZoneField.cs`) | Written, **not compiled** |
+| 26 Nov 2026 | Camera yaw (rotation of the slanted view). Edited: `Utility/SlantedPerspective.cs` (yaw state, screen and world direction helpers, `VisibleLocalHalfExtents`, `VisibleHalfExtents` is now the world-axis bounding box, `ViewYawDegrees`), `Utility/CameraFollow.cs` (`Yaw Angle`), `Utility/InfiniteGround.cs` (surface turns with the view), `Haze/HazeOverlay.cs` (quad turns, map uses the bounding box, `_HazeView` global), `Haze/HazeSystem.cs`, `Shaders/Resources/HazeBusterHaze.shader` (rain falls towards the screen bottom), `Haze/HazeHud.cs` (arrow in camera space), `Player/PlayerController.cs` (screen-relative WASD, flip by screen side) | Written, **not compiled** |
 
 Planned approach for the rest: distance-based hit detection instead of physics callbacks, pooled projectiles, enemies and pickups, and one place that combines base, meta and run stat bonuses.
 

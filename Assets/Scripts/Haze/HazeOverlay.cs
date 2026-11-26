@@ -58,6 +58,21 @@ namespace HazeBuster.Haze
         [Range(2f, 8f)]
         public float bands = 5f;
 
+        [Header("Acid rain look")]
+        [Tooltip("Colour of the falling streaks and splash rings.")]
+        public Color rainColor = new Color(0.70f, 0.95f, 0.35f, 1f);
+        [Tooltip("Colour the sky takes on while it rains.")]
+        public Color rainTint = new Color(0.12f, 0.18f, 0.07f, 1f);
+        [Range(0f, 1f)]
+        public float rainTintStrength = 0.35f;
+        [Tooltip("How fast the streaks fall.")]
+        public float rainSpeed = 14f;
+        [Range(0f, 1f)]
+        [Tooltip("How many of the streak columns have a streak. 0.55 = a steady rain.")]
+        public float rainDensity = 0.55f;
+        [Tooltip("How much the rain leans to the side. 0 = straight down.")]
+        public float rainSlant = 0.25f;
+
         [Header("Density map")]
         [Tooltip("Texels per side of the density map. 64 is plenty: the map only holds smooth shapes.")]
         public int mapResolution = 64;
@@ -68,6 +83,7 @@ namespace HazeBuster.Haze
         private static readonly int MapRectId = Shader.PropertyToID("_HazeMapRect");
         private static readonly int VisionId = Shader.PropertyToID("_HazeVision");
         private static readonly int ParamsId = Shader.PropertyToID("_HazeParams");
+        private static readonly int ViewId = Shader.PropertyToID("_HazeView");
 
         private static readonly int HazeColorId = Shader.PropertyToID("_HazeColor");
         private static readonly int ThinColorId = Shader.PropertyToID("_HazeColorThin");
@@ -78,6 +94,12 @@ namespace HazeBuster.Haze
         private static readonly int WindId = Shader.PropertyToID("_Wind");
         private static readonly int StylizeId = Shader.PropertyToID("_Stylize");
         private static readonly int BandsId = Shader.PropertyToID("_Bands");
+        private static readonly int RainColorId = Shader.PropertyToID("_RainColor");
+        private static readonly int RainTintId = Shader.PropertyToID("_RainTint");
+        private static readonly int RainTintStrengthId = Shader.PropertyToID("_RainTintStrength");
+        private static readonly int RainSpeedId = Shader.PropertyToID("_RainSpeed");
+        private static readonly int RainDensityId = Shader.PropertyToID("_RainDensity");
+        private static readonly int RainSlantId = Shader.PropertyToID("_RainSlant");
 
         private Material material;
         private Mesh mesh;
@@ -137,28 +159,36 @@ namespace HazeBuster.Haze
             }
 
             Vector2 center;
-            Vector2 half;
+            Vector2 half;       // the view's size along the screen's own axes
+            Vector2 box;        // the smallest world-axis rectangle around the view
+            float yawDegrees = 0f;
             Transform player = PlayerLocator.PlayerTransform;
 
             if (viewCamera != null && viewCamera.orthographic)
             {
                 center = SlantedPerspective.ViewCenterOnGround(viewCamera);
-                half = SlantedPerspective.VisibleHalfExtents(viewCamera);
+                half = SlantedPerspective.VisibleLocalHalfExtents(viewCamera);
+                box = SlantedPerspective.VisibleHalfExtents(viewCamera);
+                yawDegrees = SlantedPerspective.ViewYawDegrees(viewCamera);
             }
             else
             {
                 center = player != null ? (Vector2)player.position : Vector2.zero;
                 half = new Vector2(14f, 10f);
+                box = half;
             }
 
             // The quad covers the whole view, with a margin so a fast camera never shows its edge.
+            // It turns with the camera, so it fits the view exactly at any yaw.
             const float margin = 1.5f;
             surface.position = new Vector3(center.x, center.y, 0f);
+            surface.rotation = Quaternion.Euler(0f, 0f, yawDegrees);
             surface.localScale = new Vector3((half.x + margin) * 2f, (half.y + margin) * 2f, 1f);
             surfaceRenderer.enabled = true;
             surfaceRenderer.sortingOrder = sortingOrder;
 
-            UpdateMap(center, half);
+            // The density map is lined up with the world axes, so it covers the turned view's bounding box.
+            UpdateMap(center, box);
             UpdateMaterial();
             UpdateVisionGlobals(player);
         }
@@ -175,7 +205,7 @@ namespace HazeBuster.Haze
 
             // The map must cover the whole quad. The texel grows when the camera zooms out, in steps
             // of 0.05, so it hardly ever changes while playing.
-            float extent = (Mathf.Max(half.x, half.y) * 2f) + 4f;
+            float extent = (Mathf.Max(half.x, half.y) * 2f) + 6f;
             float texel = Mathf.Max(minTexelSize, Mathf.Ceil((extent * 1.1f / builtResolution) / 0.05f) * 0.05f);
             float size = texel * builtResolution;
 
@@ -212,6 +242,12 @@ namespace HazeBuster.Haze
             material.SetVector(WindId, new Vector4(wind.x, wind.y, 0f, 0f));
             material.SetFloat(StylizeId, stylize);
             material.SetFloat(BandsId, bands);
+            material.SetColor(RainColorId, rainColor);
+            material.SetColor(RainTintId, rainTint);
+            material.SetFloat(RainTintStrengthId, rainTintStrength);
+            material.SetFloat(RainSpeedId, rainSpeed);
+            material.SetFloat(RainDensityId, rainDensity);
+            material.SetFloat(RainSlantId, rainSlant);
         }
 
         private void UpdateVisionGlobals(Transform player)
@@ -227,6 +263,10 @@ namespace HazeBuster.Haze
 
             Shader.SetGlobalVector(VisionId, new Vector4(position.x, position.y, radius, visionSoftness));
             Shader.SetGlobalVector(ParamsId, new Vector4(outsideDarkness, hazeMaxOpacity, visionHazeClear, 0f));
+
+            // The view's turn (sine, cosine), so the rain can fall towards the bottom of the screen.
+            float yawRadians = SlantedPerspective.ViewYawDegrees(viewCamera) * Mathf.Deg2Rad;
+            Shader.SetGlobalVector(ViewId, new Vector4(Mathf.Sin(yawRadians), Mathf.Cos(yawRadians), 0f, 0f));
         }
 
         // ---------------------------------------------------------------- building

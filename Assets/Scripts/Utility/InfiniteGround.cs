@@ -131,11 +131,15 @@ namespace HazeBuster.Utility
 
             Vector2 center;
             Vector2 half;
+            float yawDegrees = 0f;
             if (viewCamera != null && viewCamera.orthographic)
             {
-                // The ground point in the middle of the screen, and how much ground the (slanted) view shows.
+                // The ground point in the middle of the screen, how much ground the (slanted) view shows
+                // along the screen's own axes, and how far the view is turned. The surface turns with
+                // the view, so it covers the picture exactly at any yaw.
                 center = SlantedPerspective.ViewCenterOnGround(viewCamera);
-                half = SlantedPerspective.VisibleHalfExtents(viewCamera);
+                half = SlantedPerspective.VisibleLocalHalfExtents(viewCamera);
+                yawDegrees = SlantedPerspective.ViewYawDegrees(viewCamera);
             }
             else
             {
@@ -147,6 +151,7 @@ namespace HazeBuster.Utility
             // A margin so a fast camera never shows the edge of the surface.
             float margin = 2f + (Mathf.Max(half.x, half.y) * 0.1f);
             surface.position = new Vector3(center.x, center.y, 0f);
+            surface.rotation = Quaternion.Euler(0f, 0f, yawDegrees);
             surface.localScale = new Vector3((half.x + margin) * 2f, (half.y + margin) * 2f, 1f);
 
             // Wait until the player has been measured, so the ground size is right from the first frame.

@@ -113,7 +113,8 @@ namespace HazeBuster.Player
             }
 
             // 1. Read Movement Input via Universal InputHelper
-            moveInput = InputHelper.GetMovementVector();
+            // W, A, S, D follow the SCREEN: W is always up the screen, whatever the camera's yaw.
+            moveInput = SlantedPerspective.ScreenToWorldDirection(InputHelper.GetMovementVector());
 
             // 2. Aim towards Mouse
             HandleMouseAiming();
@@ -165,10 +166,11 @@ namespace HazeBuster.Player
             Vector2 mouseGroundPos = SlantedPerspective.ScreenToGround(mainCamera, mouseScreenPos, transform.position);
             Vector2 aimDirection = mouseGroundPos - (Vector2)transform.position;
 
-            // Flip character sprite based on aim side (with deadzone to prevent flickering jitter)
-            if (characterRenderer != null && Mathf.Abs(aimDirection.x) > 0.25f)
+            // Flip character sprite based on which side of the SCREEN the cursor is on (with deadzone to prevent flickering jitter)
+            float aimOnScreenX = Vector2.Dot(aimDirection, SlantedPerspective.CameraRightOnGround);
+            if (characterRenderer != null && Mathf.Abs(aimOnScreenX) > 0.25f)
             {
-                characterRenderer.flipX = aimDirection.x < 0;
+                characterRenderer.flipX = aimOnScreenX < 0;
             }
 
             // Aim the weapon mount towards the mouse cursor

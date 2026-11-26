@@ -296,7 +296,7 @@ namespace HazeBuster.Haze
                 {
                     tree = new ShelterTree();
                     tree.position = position;
-                    tree.key = (((long)key.x) << 32) ^ (uint)key.y;
+                    tree.key = (((long)key.x) << 32) ^ (long)(key.y & 0xFFFFFFFF);
                     tree.heightInCharacters = Mathf.Lerp(heightInCharacters.x, heightInCharacters.y, Hash01(key.x, key.y, 4));
                     tree.flip = Hash01(key.x, key.y, 5) < 0.5f;
 

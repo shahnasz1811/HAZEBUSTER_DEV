@@ -1,16 +1,19 @@
-// Procedural haze overlay for HAZEBUSTER (Built-in Render Pipeline).
+// Procedural weather overlay for HAZEBUSTER (Built-in Render Pipeline).
 //
 // Drawn on a flat quad lying on the ground (HazeOverlay.cs moves it to cover the camera view), BELOW
-// the characters in sorting order. It makes three things:
+// the characters in sorting order. It makes four things:
 //   1. Drifting smoke: layered, domain-warped noise, placed by WORLD position so it never slides.
 //      How thick it is comes from the density map (_HazeMap, red channel), which HazeZoneField
 //      fills from the zone events, wind-blocking terrain, safe points and foam / sprinkler pockets.
 //   2. The vision circle: the halo lamp around the player. Inside it the haze is thinner, outside
 //      it the world is dark (_HazeParams.x).
 //   3. Clean air glow: a soft cyan glow over safe points (_HazeMap, green channel).
+//   4. Acid rain (_HazeMap, blue channel): a green-grey tint over the sky, falling streaks and
+//      splash rings on the ground. Under a tree canopy (_HazeMap, alpha channel) there is no rain
+//      and the ground is shaded, so cover can be seen.
 //
 // Shared globals (set by HazeOverlay, also read by the "Sprite Billboard Haze" shader):
-//   _HazeMap      density map: R = haze density, G = clean-air glow
+//   _HazeMap      density map: R = haze density, G = clean-air glow, B = acid rain, A = tree cover
 //   _HazeMapRect  xy = world position of the map's corner, zw = 1 / map size in world units
 //   _HazeVision   xy = player position, z = vision radius, w = softness of the circle edge (0-1)
 //   _HazeParams   x = darkness outside the vision circle, y = max haze opacity, z = how much the
@@ -28,6 +31,13 @@ Shader "HazeBuster/Haze Overlay"
         _Wind ("Wind drift (world units per second)", Vector) = (0.4, 0.15, 0, 0)
         _Stylize ("Stylize (soft banding)", Range(0, 1)) = 0.45
         _Bands ("Bands", Range(2, 8)) = 5
+
+        _RainColor ("Acid rain streak colour", Color) = (0.70, 0.95, 0.35, 1)
+        _RainTint ("Acid rain sky tint", Color) = (0.12, 0.18, 0.07, 1)
+        _RainTintStrength ("Acid rain sky tint strength", Range(0, 1)) = 0.35
+        _RainSpeed ("Rain fall speed", Float) = 14
+        _RainDensity ("Rain streak density", Range(0, 1)) = 0.55
+        _RainSlant ("Rain slant", Float) = 0.25
     }
 
     SubShader
@@ -58,6 +68,7 @@ Shader "HazeBuster/Haze Overlay"
             float4 _HazeMapRect;
             float4 _HazeVision;
             float4 _HazeParams;
+            float4 _HazeView; // x = sine, y = cosine of the view's turn around the vertical axis
 
             fixed4 _HazeColor;
             fixed4 _HazeColorThin;
@@ -68,6 +79,13 @@ Shader "HazeBuster/Haze Overlay"
             float4 _Wind;
             float _Stylize;
             float _Bands;
+
+            fixed4 _RainColor;
+            fixed4 _RainTint;
+            float _RainTintStrength;
+            float _RainSpeed;
+            float _RainDensity;
+            float _RainSlant;
 
             struct appdata
             {
@@ -120,11 +138,45 @@ Shader "HazeBuster/Haze Overlay"
                 return v;
             }
 
+            // One layer of falling rain streaks. Each thin column of the ground has its own speed and
+            // offset, and some columns stay empty. Columns are slanted a little so it reads as wind.
+            float rainLayer(float2 w, float t, float columns, float speed, float seed)
+            {
+                float u = (w.x + (w.y * _RainSlant)) * columns;
+                float col = floor(u);
+                float r = hash21(float2(col, seed));
+
+                float present = step(1.0 - _RainDensity, r);
+
+                float width = 1.0 - abs(frac(u) - 0.5) * 2.0;
+                width = smoothstep(0.55, 0.95, width);
+
+                float fall = (w.y * 0.8) + (t * speed * (0.8 + r)) + (r * 23.0);
+                float seg = frac(fall);
+                float len = 0.16 + (0.14 * r);
+                float tail = saturate(1.0 - (seg / len));
+
+                return present * width * tail * tail;
+            }
+
+            // Expanding rings where drops hit the ground.
+            float splashRings(float2 w, float t)
+            {
+                float2 g = w * 1.6;
+                float2 id = floor(g);
+                float2 f = frac(g) - 0.5;
+                float h = hash21(id + 3.7);
+                float phase = frac((t * 0.8) + (h * 3.0));
+                float r = length(f);
+                float ring = smoothstep(0.05, 0.0, abs(r - (phase * 0.45))) * (1.0 - phase);
+                return ring * step(0.55, h);
+            }
+
             fixed4 frag(v2f i) : SV_Target
             {
                 float2 w = i.world;
 
-                // Density map: R = haze, G = clean air glow.
+                // Density map: R = haze, G = clean air glow, B = acid rain, A = tree cover.
                 float2 uv = (w - _HazeMapRect.xy) * _HazeMapRect.zw;
                 fixed4 m = tex2D(_HazeMap, uv);
                 float density = m.r;
@@ -160,6 +212,34 @@ Shader "HazeBuster/Haze Overlay"
 
                 // Clean air glow adds light without adding opacity.
                 rgb += _CleanColor.rgb * (m.g * (0.55 + (0.45 * n)));
+
+                // ---- Acid rain ------------------------------------------------------------------
+                float rain = saturate(m.b);
+                float cover = m.a;
+                float dry = 1.0 - cover;
+
+                // A green-grey tint over the whole sky while it rains.
+                float aR = saturate(_RainTintStrength * rain);
+                rgb = (_RainTint.rgb * aR) + (rgb * (1.0 - aR));
+                aTot = aR + (aTot * (1.0 - aR));
+
+                // Shade under tree canopies: always there, so cover can be seen before it rains.
+                float aS = cover * 0.22;
+                rgb = rgb * (1.0 - aS);
+                aTot = aS + (aTot * (1.0 - aS));
+
+                // Falling streaks (two depths) and splash rings. None of it falls under a tree.
+                // The streaks fall towards the bottom of the SCREEN, so they are laid out in the
+                // camera's own ground axes (the world turned back by the view's yaw).
+                float2 wl = float2((_HazeView.y * w.x) + (_HazeView.x * w.y),
+                                   (-_HazeView.x * w.x) + (_HazeView.y * w.y));
+                float streaks = rainLayer(wl, t, 5.0, _RainSpeed * 0.1, 7.0)
+                              + (0.6 * rainLayer(wl, t, 8.0, _RainSpeed * 0.14, 19.0));
+                float splashes = splashRings(w, t);
+                float rainFx = ((streaks * 0.55) + (splashes * 0.9)) * rain * dry;
+
+                // Rain only adds light, like the clean air glow.
+                rgb += _RainColor.rgb * rainFx;
 
                 return fixed4(rgb, aTot);
             }

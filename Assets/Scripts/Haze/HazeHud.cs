@@ -5,34 +5,47 @@ using HazeBuster.Utility;
 namespace HazeBuster.Haze
 {
     /// <summary>
-    /// A small haze HUD that builds itself (no UISetupTool step needed):
-    ///   * the Smog Exposure bar at the bottom centre,
-    ///   * a status line above it ("Haze front approaching", "Heavy haze - find clean air", ...),
-    ///   * an arrow around the screen centre that points to the nearest safe point while the player
-    ///     is in danger. The arrow follows the slanted ground, so it points the way you must walk.
-    /// The bar fades out when there is no event and the meter is empty.
+    /// A small weather HUD that builds itself (no UISetupTool step needed):
+    ///   * the Smog Exposure bar and the Acid Soak bar at the bottom centre (each fades in only while
+    ///     its event is on or its meter is not empty; when both show, they stack),
+    ///   * a status line above them ("Haze front approaching", "ACID RAIN - take cover under a tree",
+    ///     "THEY'VE FOUND YOU - break out of cover!", ...),
+    ///   * an arrow around the screen centre that points to the nearest safe point (haze) or the
+    ///     nearest healthy tree (acid rain) while the player is in danger. The arrow follows the
+    ///     slanted ground, so it points the way you must walk.
     /// </summary>
     public class HazeHud : MonoBehaviour
     {
         [Header("Layout (canvas units, reference 1920 x 1080)")]
         public Vector2 barSize = new Vector2(440f, 26f);
         public float barBottomOffset = 70f;
+        public float barSpacing = 34f;
         public float arrowDistance = 170f;
 
-        private CanvasGroup group;
-        private RectTransform fillRect;
-        private Image fillImage;
+        private class Bar
+        {
+            public RectTransform root;
+            public CanvasGroup group;
+            public RectTransform fillRect;
+            public Image fillImage;
+        }
+
+        private Bar smogBar;
+        private Bar acidBar;
+        private RectTransform statusRect;
         private Text statusText;
         private RectTransform arrowRect;
         private Image arrowImage;
         private Sprite arrowSprite;
         private Texture2D arrowTexture;
+        private bool built;
 
         private static Font cachedFont;
 
         private readonly Color calm = new Color(0.30f, 0.85f, 0.90f, 1f);
         private readonly Color warn = new Color(1f, 0.70f, 0.20f, 1f);
         private readonly Color danger = new Color(0.95f, 0.20f, 0.15f, 1f);
+        private readonly Color acidCalm = new Color(0.60f, 0.92f, 0.30f, 1f);
 
         private void Start()
         {
@@ -47,79 +60,210 @@ namespace HazeBuster.Haze
 
         private void Update()
         {
-            if (group == null) return;
+            if (!built) return;
 
-            HazeExposure exposure = HazeExposure.Instance;
             HazeZoneField field = HazeZoneField.Instance;
+            HazeExposure smog = HazeExposure.Instance;
+            AcidRainExposure acid = AcidRainExposure.Instance;
+            ShelterTreeField trees = ShelterTreeField.Instance;
             Transform player = PlayerLocator.PlayerTransform;
-            if (exposure == null || field == null || player == null)
+
+            if (field == null || player == null)
             {
-                group.alpha = 0f;
+                FadeBar(smogBar, false);
+                FadeBar(acidBar, false);
+                statusText.text = string.Empty;
                 arrowRect.gameObject.SetActive(false);
                 return;
             }
 
             Vector2 playerPosition = player.position;
             HazeZoneEvent ev = field.GetEventAt(playerPosition);
-            float e = exposure.exposure;
 
-            // Show the bar while there is something to warn about.
-            bool relevant = ev.phase != HazePhase.Quiet || e > 0.01f;
-            group.alpha = Mathf.MoveTowards(group.alpha, relevant ? 1f : 0f, Time.unscaledDeltaTime * 2f);
+            bool smogRelevant = smog != null &&
+                ((ev.phase != HazePhase.Quiet && ev.type == HazeEventType.Haze) || smog.exposure > 0.01f);
+            bool acidRelevant = acid != null &&
+                ((ev.phase != HazePhase.Quiet && ev.type == HazeEventType.AcidRain) || acid.soak > 0.01f || acid.SiegeActive);
 
-            // Meter fill and colour.
-            fillRect.anchorMax = new Vector2(Mathf.Clamp01(e), 1f);
-            fillImage.color = e < 0.5f
-                ? Color.Lerp(calm, warn, e * 2f)
-                : Color.Lerp(warn, danger, (e - 0.5f) * 2f);
+            // Stack the visible bars from the bottom up.
+            float y = barBottomOffset;
+            if (smogRelevant)
+            {
+                smogBar.root.anchoredPosition = new Vector2(0f, y);
+                y += barSpacing;
+            }
+            if (acidRelevant)
+            {
+                acidBar.root.anchoredPosition = new Vector2(0f, y);
+                y += barSpacing;
+            }
+            statusRect.anchoredPosition = new Vector2(0f, y + 4f);
 
-            statusText.text = BuildStatus(ev, exposure, e);
-            statusText.color = e >= 0.999f ? danger : Color.white;
+            FadeBar(smogBar, smogRelevant);
+            FadeBar(acidBar, acidRelevant);
 
-            UpdateArrow(field, exposure, playerPosition, e);
+            if (smog != null)
+            {
+                SetFill(smogBar, smog.exposure, calm);
+            }
+            if (acid != null)
+            {
+                SetFill(acidBar, acid.soak, acidCalm);
+            }
+
+            // One status line: the acid rain story first, because it needs a quick decision.
+            string status = string.Empty;
+            Color statusColor = Color.white;
+            if (acidRelevant)
+            {
+                status = BuildAcidStatus(ev, acid, trees, ref statusColor);
+            }
+            if (string.IsNullOrEmpty(status) && smogRelevant)
+            {
+                status = BuildSmogStatus(ev, smog, ref statusColor);
+            }
+            statusText.text = status;
+            statusText.color = statusColor;
+
+            UpdateArrow(field, smog, acid, trees, playerPosition, acidRelevant);
         }
 
-        private string BuildStatus(HazeZoneEvent ev, HazeExposure exposure, float e)
+        // ---------------------------------------------------------------- status text
+
+        private string BuildSmogStatus(HazeZoneEvent ev, HazeExposure smog, ref Color color)
         {
-            if (e >= 0.999f) return "SMOG POISONING - suit losing integrity!";
+            float e = smog.exposure;
+            if (e >= 0.999f)
+            {
+                color = danger;
+                return "SMOG POISONING - suit losing integrity!";
+            }
             if (e > 0.55f) return "Heavy exposure - find clean air";
 
             int seconds = Mathf.CeilToInt(ev.timeLeft);
-            switch (ev.phase)
+            if (ev.type == HazeEventType.Haze)
             {
-                case HazePhase.Forecast:
-                    return "Haze front approaching (" + seconds + "s)";
-                case HazePhase.Active:
-                    return exposure.InHaze
-                        ? "TRANSBOUNDARY HAZE - find clean air (" + seconds + "s)"
-                        : "Transboundary haze nearby";
-                case HazePhase.Clearing:
-                    return "The haze is clearing (" + seconds + "s)";
-                default:
-                    return e > 0.01f ? "Recovering..." : string.Empty;
+                switch (ev.phase)
+                {
+                    case HazePhase.Forecast:
+                        return "Haze front approaching (" + seconds + "s)";
+                    case HazePhase.Active:
+                        return smog.InHaze
+                            ? "TRANSBOUNDARY HAZE - find clean air (" + seconds + "s)"
+                            : "Transboundary haze nearby";
+                    case HazePhase.Clearing:
+                        return "The haze is clearing (" + seconds + "s)";
+                }
             }
+            return e > 0.01f ? "Recovering..." : string.Empty;
         }
 
-        private void UpdateArrow(HazeZoneField field, HazeExposure exposure, Vector2 playerPosition, float e)
+        private string BuildAcidStatus(HazeZoneEvent ev, AcidRainExposure acid, ShelterTreeField trees, ref Color color)
         {
-            bool inDanger = e > 0.05f || exposure.InHaze;
-            HazeSafePoint safe;
-            if (!inDanger || !field.TryGetNearestSafePoint(playerPosition, out safe))
+            if (trees != null && Time.time - trees.LastCollapseTime < 3f)
+            {
+                color = danger;
+                return "The shelter collapsed - find another tree!";
+            }
+            if (acid.SiegeActive)
+            {
+                color = danger;
+                return "THEY'VE FOUND YOU - break out of cover!";
+            }
+            if (acid.soak >= 0.999f)
+            {
+                color = danger;
+                return "ACID BURN - suit corroding!";
+            }
+            if (acid.IsSheltered)
+            {
+                color = warn;
+                return "Under cover - the tree is corroding (" + Mathf.RoundToInt(acid.TreeIntegrity * 100f) + "%)";
+            }
+            if (acid.soak > 0.55f) return "Heavy acid soak - find cover";
+
+            int seconds = Mathf.CeilToInt(ev.timeLeft);
+            if (ev.type == HazeEventType.AcidRain)
+            {
+                switch (ev.phase)
+                {
+                    case HazePhase.Forecast:
+                        return "Acid rain gathering (" + seconds + "s)";
+                    case HazePhase.Active:
+                        return "ACID RAIN - take cover under a tree (" + seconds + "s)";
+                    case HazePhase.Clearing:
+                        return "The rain is easing (" + seconds + "s)";
+                }
+            }
+            return acid.soak > 0.01f ? "Drying off..." : string.Empty;
+        }
+
+        // ---------------------------------------------------------------- bars and arrow
+
+        private void FadeBar(Bar bar, bool visible)
+        {
+            bar.group.alpha = Mathf.MoveTowards(bar.group.alpha, visible ? 1f : 0f, Time.unscaledDeltaTime * 2f);
+        }
+
+        private void SetFill(Bar bar, float value, Color calmColor)
+        {
+            float e = Mathf.Clamp01(value);
+            bar.fillRect.anchorMax = new Vector2(e, 1f);
+            bar.fillImage.color = e < 0.5f
+                ? Color.Lerp(calmColor, warn, e * 2f)
+                : Color.Lerp(warn, danger, (e - 0.5f) * 2f);
+        }
+
+        private void UpdateArrow(HazeZoneField field, HazeExposure smog, AcidRainExposure acid, ShelterTreeField trees,
+                                 Vector2 playerPosition, bool acidRelevant)
+        {
+            bool show = false;
+            Vector2 target = Vector2.zero;
+            float arriveDistance = 1f;
+            Color color = calm;
+
+            // Rain: point to the nearest healthy tree, until the player is under it.
+            if (acidRelevant && acid != null && trees != null && !acid.IsSheltered && (acid.IsRaining || acid.soak > 0.05f))
+            {
+                if (trees.TryGetNearestTree(playerPosition, out target))
+                {
+                    show = true;
+                    color = acidCalm;
+                    arriveDistance = 1f;
+                }
+            }
+
+            // Haze: point to the nearest safe point, until the player is inside it.
+            if (!show && smog != null && (smog.exposure > 0.05f || smog.InHaze))
+            {
+                HazeSafePoint safe;
+                if (field.TryGetNearestSafePoint(playerPosition, out safe))
+                {
+                    show = true;
+                    target = safe.position;
+                    color = calm;
+                    arriveDistance = safe.radius * 0.7f;
+                }
+            }
+
+            if (!show)
             {
                 arrowRect.gameObject.SetActive(false);
                 return;
             }
 
-            Vector2 toSafe = safe.position - playerPosition;
-            if (toSafe.magnitude < safe.radius * 0.7f)
+            Vector2 toTarget = target - playerPosition;
+            if (toTarget.magnitude < arriveDistance)
             {
-                arrowRect.gameObject.SetActive(false); // already inside clean air
+                arrowRect.gameObject.SetActive(false); // already there
                 return;
             }
 
-            // The ground is foreshortened by the camera tilt, so squash the vertical part the same way.
+            // Turn the direction into the camera's own axes (the view may be turned), then squash the
+            // vertical part, because the ground is foreshortened by the camera tilt.
             float cosTilt = Mathf.Cos(SlantedPerspective.TiltDegrees * Mathf.Deg2Rad);
-            Vector2 screenDir = new Vector2(toSafe.x, toSafe.y * cosTilt);
+            Vector2 local = SlantedPerspective.WorldToScreenDirection(toTarget);
+            Vector2 screenDir = new Vector2(local.x, local.y * cosTilt);
             if (screenDir.sqrMagnitude < 0.0001f)
             {
                 arrowRect.gameObject.SetActive(false);
@@ -130,7 +274,7 @@ namespace HazeBuster.Haze
             arrowRect.gameObject.SetActive(true);
             arrowRect.anchoredPosition = screenDir * arrowDistance;
             arrowRect.localRotation = Quaternion.Euler(0f, 0f, (Mathf.Atan2(screenDir.y, screenDir.x) * Mathf.Rad2Deg) - 90f);
-            arrowImage.color = new Color(calm.r, calm.g, calm.b, 0.9f);
+            arrowImage.color = new Color(color.r, color.g, color.b, 0.9f);
         }
 
         // ---------------------------------------------------------------- building
@@ -150,53 +294,23 @@ namespace HazeBuster.Haze
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
 
-            group = canvasGo.AddComponent<CanvasGroup>();
-            group.alpha = 0f;
-            group.interactable = false;
-            group.blocksRaycasts = false;
-
             RectTransform canvasRect = canvasGo.GetComponent<RectTransform>();
 
-            // Bar background, bottom centre.
-            RectTransform bar = CreateRect("Exposure Bar", canvasRect);
-            bar.anchorMin = new Vector2(0.5f, 0f);
-            bar.anchorMax = new Vector2(0.5f, 0f);
-            bar.pivot = new Vector2(0.5f, 0f);
-            bar.sizeDelta = barSize;
-            bar.anchoredPosition = new Vector2(0f, barBottomOffset);
-            Image background = bar.gameObject.AddComponent<Image>();
-            background.color = new Color(0f, 0f, 0f, 0.55f);
-            background.raycastTarget = false;
+            smogBar = CreateBar(canvasRect, "Smog Bar", "SMOG EXPOSURE", calm);
+            acidBar = CreateBar(canvasRect, "Acid Bar", "ACID SOAK", acidCalm);
 
-            // Fill: its right edge follows the meter through anchorMax.x.
-            fillRect = CreateRect("Fill", bar);
-            fillRect.anchorMin = new Vector2(0f, 0f);
-            fillRect.anchorMax = new Vector2(0f, 1f);
-            fillRect.pivot = new Vector2(0f, 0.5f);
-            fillRect.offsetMin = new Vector2(3f, 3f);
-            fillRect.offsetMax = new Vector2(-3f, -3f);
-            fillImage = fillRect.gameObject.AddComponent<Image>();
-            fillImage.color = calm;
-            fillImage.raycastTarget = false;
+            // Status line above the bars (moved every frame to sit on top of the stack).
+            statusRect = CreateRect("Status", canvasRect);
+            statusRect.anchorMin = new Vector2(0.5f, 0f);
+            statusRect.anchorMax = new Vector2(0.5f, 0f);
+            statusRect.pivot = new Vector2(0.5f, 0f);
+            statusRect.sizeDelta = new Vector2(900f, 34f);
+            statusRect.anchoredPosition = new Vector2(0f, barBottomOffset + barSpacing);
+            statusText = MakeText(statusRect, 22, TextAnchor.LowerCenter, Color.white);
 
-            // Label inside the bar.
-            RectTransform label = CreateRect("Label", bar);
-            Stretch(label);
-            Text labelText = MakeText(label, 16, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.9f));
-            labelText.text = "SMOG EXPOSURE";
-
-            // Status line above the bar.
-            RectTransform status = CreateRect("Status", bar);
-            status.anchorMin = new Vector2(0.5f, 1f);
-            status.anchorMax = new Vector2(0.5f, 1f);
-            status.pivot = new Vector2(0.5f, 0f);
-            status.sizeDelta = new Vector2(900f, 34f);
-            status.anchoredPosition = new Vector2(0f, 6f);
-            statusText = MakeText(status, 22, TextAnchor.LowerCenter, Color.white);
-
-            // Arrow towards the nearest safe point.
+            // Arrow towards the nearest safe point or tree.
             arrowSprite = BuildArrowSprite();
-            arrowRect = CreateRect("Safe Point Arrow", canvasRect);
+            arrowRect = CreateRect("Safe Arrow", canvasRect);
             arrowRect.anchorMin = new Vector2(0.5f, 0.5f);
             arrowRect.anchorMax = new Vector2(0.5f, 0.5f);
             arrowRect.pivot = new Vector2(0.5f, 0.5f);
@@ -206,6 +320,47 @@ namespace HazeBuster.Haze
             arrowImage.color = calm;
             arrowImage.raycastTarget = false;
             arrowRect.gameObject.SetActive(false);
+
+            built = true;
+        }
+
+        private Bar CreateBar(RectTransform parent, string name, string label, Color fillColor)
+        {
+            Bar bar = new Bar();
+
+            bar.root = CreateRect(name, parent);
+            bar.root.anchorMin = new Vector2(0.5f, 0f);
+            bar.root.anchorMax = new Vector2(0.5f, 0f);
+            bar.root.pivot = new Vector2(0.5f, 0f);
+            bar.root.sizeDelta = barSize;
+            bar.root.anchoredPosition = new Vector2(0f, barBottomOffset);
+
+            Image background = bar.root.gameObject.AddComponent<Image>();
+            background.color = new Color(0f, 0f, 0f, 0.55f);
+            background.raycastTarget = false;
+
+            bar.group = bar.root.gameObject.AddComponent<CanvasGroup>();
+            bar.group.alpha = 0f;
+            bar.group.interactable = false;
+            bar.group.blocksRaycasts = false;
+
+            // Fill: its right edge follows the meter through anchorMax.x.
+            bar.fillRect = CreateRect("Fill", bar.root);
+            bar.fillRect.anchorMin = new Vector2(0f, 0f);
+            bar.fillRect.anchorMax = new Vector2(0f, 1f);
+            bar.fillRect.pivot = new Vector2(0f, 0.5f);
+            bar.fillRect.offsetMin = new Vector2(3f, 3f);
+            bar.fillRect.offsetMax = new Vector2(-3f, -3f);
+            bar.fillImage = bar.fillRect.gameObject.AddComponent<Image>();
+            bar.fillImage.color = fillColor;
+            bar.fillImage.raycastTarget = false;
+
+            RectTransform labelRect = CreateRect("Label", bar.root);
+            Stretch(labelRect);
+            Text labelText = MakeText(labelRect, 16, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.9f));
+            labelText.text = label;
+
+            return bar;
         }
 
         private static RectTransform CreateRect(string name, Transform parent)

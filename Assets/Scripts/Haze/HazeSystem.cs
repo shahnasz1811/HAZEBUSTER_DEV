@@ -8,7 +8,7 @@ namespace HazeBuster.Haze
     /// Sets the haze mechanic up by itself, with no scene work.
     ///
     /// When a scene that has a Player loads, a "_HazeSystem" object is created with the zone field,
-    /// the exposure meter, the haze overlay and the small HUD. It also holds the shared enemy
+    /// the shelter trees, the two exposure meters (smog and acid soak), the haze overlay and the small HUD. It also holds the shared enemy
     /// material (enemies fade in the haze, see HazeBusterSpriteBillboardHaze.shader) and keeps the
     /// shader globals neutral while no haze system exists, so nothing is faded by accident.
     ///
@@ -26,6 +26,7 @@ namespace HazeBuster.Haze
         private static readonly int MapRectId = Shader.PropertyToID("_HazeMapRect");
         private static readonly int VisionId = Shader.PropertyToID("_HazeVision");
         private static readonly int ParamsId = Shader.PropertyToID("_HazeParams");
+        private static readonly int ViewId = Shader.PropertyToID("_HazeView");
 
         private static Material enemyMaterial;
         private static bool enemyLookupDone;
@@ -89,6 +90,7 @@ namespace HazeBuster.Haze
             Shader.SetGlobalVector(MapRectId, new Vector4(0f, 0f, 0.01f, 0.01f));
             Shader.SetGlobalVector(VisionId, new Vector4(0f, 0f, 1000f, 0.5f));
             Shader.SetGlobalVector(ParamsId, Vector4.zero);
+            Shader.SetGlobalVector(ViewId, new Vector4(0f, 1f, 0f, 0f)); // (sine, cosine) of the view's turn: no turn
         }
 
         // ---------------------------------------------------------------- setup
@@ -126,7 +128,9 @@ namespace HazeBuster.Haze
 
             GameObject go = new GameObject("_HazeSystem");
             go.AddComponent<HazeZoneField>();
+            go.AddComponent<ShelterTreeField>();
             go.AddComponent<HazeExposure>();
+            go.AddComponent<AcidRainExposure>();
             go.AddComponent<HazeOverlay>();
             go.AddComponent<HazeHud>();
         }

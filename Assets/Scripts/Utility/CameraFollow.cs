@@ -35,6 +35,10 @@ namespace HazeBuster.Utility
         [Range(0f, 75f)]
         public float tiltAngle = 35f;
 
+        [Tooltip("Turn of the view around the vertical axis, in degrees. 0 = the original view (screen up = world up). Positive turns the camera counter-clockwise seen from above, so the world appears to turn clockwise. Works with Slanted View on (at any tilt, even 0) and is ignored when it is off. WASD follows the screen, so W always moves up the screen.")]
+        [Range(-180f, 180f)]
+        public float yawAngle = 0f;
+
         [Tooltip("How far the camera sits from the point it looks at. Only needs to be big enough to keep the scene inside the clip planes.")]
         public float cameraDistance = 20f;
 
@@ -61,6 +65,7 @@ namespace HazeBuster.Utility
         private Vector3 activeOffset = new Vector3(0f, 0f, -10f);
         private bool appliedSlanted;
         private float appliedTilt = -1f;
+        private float appliedYaw = 9999f;
         private float appliedDistance = -1f;
 
         private void Awake()
@@ -93,6 +98,8 @@ namespace HazeBuster.Utility
             float distance = Mathf.Max(2f, cameraDistance);
 
             SlantedPerspective.SetTilt(tilt);
+            // The turn only works with the upright-sprite view. The old flat 2D look has no yaw.
+            SlantedPerspective.SetYaw(slantedView ? yawAngle : 0f);
             SlantedPerspective.UprightSprites = slantedView;
 
             if (slantedView)
@@ -118,6 +125,7 @@ namespace HazeBuster.Utility
 
             appliedSlanted = slantedView;
             appliedTilt = tiltAngle;
+            appliedYaw = yawAngle;
             appliedDistance = cameraDistance;
         }
 
@@ -198,6 +206,7 @@ namespace HazeBuster.Utility
             // Settings changed in the Inspector while playing: rebuild the view.
             if (slantedView != appliedSlanted ||
                 !Mathf.Approximately(tiltAngle, appliedTilt) ||
+                !Mathf.Approximately(yawAngle, appliedYaw) ||
                 !Mathf.Approximately(cameraDistance, appliedDistance))
             {
                 ApplyPerspective();

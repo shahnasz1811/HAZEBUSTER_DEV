@@ -25,6 +25,7 @@ namespace HazeBuster.Utility
         private const string ShaderName = "HazeBuster/Sprite Billboard";
 
         private static float tilt;
+        private static float yaw;
         private static Material billboardMaterial;
         private static Material flatSpriteMaterial;
         private static bool shaderLookupDone;
@@ -46,15 +47,73 @@ namespace HazeBuster.Utility
             get { return tilt > 0.5f; }
         }
 
-        /// <summary>The rotation the camera must have for this tilt (it looks "up" the world Y axis).</summary>
+        /// <summary>
+        /// The rotation the camera must have: tilted back by the tilt, then turned around the vertical
+        /// (world Z) axis by the yaw. At yaw 0 it looks "up" the world Y axis, like the original view.
+        /// </summary>
         public static Quaternion CameraRotation
         {
-            get { return Quaternion.Euler(-tilt, 0f, 0f); }
+            get { return Quaternion.Euler(0f, 0f, yaw) * Quaternion.Euler(-tilt, 0f, 0f); }
+        }
+
+        /// <summary>
+        /// Turn of the camera around the vertical axis, in degrees (-180 to 180). 0 = the original view
+        /// (screen up = world +Y). Positive turns the camera counter-clockwise seen from above, so the
+        /// world appears to turn clockwise on screen.
+        /// </summary>
+        public static float YawDegrees
+        {
+            get { return yaw; }
         }
 
         public static void SetTilt(float degrees)
         {
             tilt = Mathf.Clamp(degrees, 0f, MaxTilt);
+        }
+
+        public static void SetYaw(float degrees)
+        {
+            yaw = Mathf.Repeat(degrees + 180f, 360f) - 180f;
+        }
+
+        /// <summary>Screen-right, as a direction on the ground.</summary>
+        public static Vector2 CameraRightOnGround
+        {
+            get
+            {
+                float r = yaw * Mathf.Deg2Rad;
+                return new Vector2(Mathf.Cos(r), Mathf.Sin(r));
+            }
+        }
+
+        /// <summary>Screen-up, as a direction on the ground (not shortened by the tilt).</summary>
+        public static Vector2 CameraUpOnGround
+        {
+            get
+            {
+                float r = yaw * Mathf.Deg2Rad;
+                return new Vector2(-Mathf.Sin(r), Mathf.Cos(r));
+            }
+        }
+
+        /// <summary>
+        /// Turns a direction given relative to the screen (x = right, y = up) into a world direction.
+        /// Used for WASD: W always moves the player up the screen, whatever the yaw.
+        /// </summary>
+        public static Vector2 ScreenToWorldDirection(Vector2 screenDirection)
+        {
+            return (CameraRightOnGround * screenDirection.x) + (CameraUpOnGround * screenDirection.y);
+        }
+
+        /// <summary>
+        /// The opposite: a world direction as seen from the camera (x = right, y = up the screen, before
+        /// the tilt shortens it).
+        /// </summary>
+        public static Vector2 WorldToScreenDirection(Vector2 worldDirection)
+        {
+            return new Vector2(
+                Vector2.Dot(worldDirection, CameraRightOnGround),
+                Vector2.Dot(worldDirection, CameraUpOnGround));
         }
 
         // ---------------------------------------------------------------- ground maths
@@ -64,7 +123,7 @@ namespace HazeBuster.Utility
         /// A slanted camera sees more ground vertically: orthographicSize / cos(tilt).
         /// Read from the camera's real rotation, so it is right even before the tilt is applied.
         /// </summary>
-        public static Vector2 VisibleHalfExtents(Camera cam)
+        public static Vector2 VisibleLocalHalfExtents(Camera cam)
         {
             if (cam == null || !cam.orthographic)
             {
@@ -73,6 +132,34 @@ namespace HazeBuster.Utility
 
             float facing = Mathf.Max(0.25f, Mathf.Abs(cam.transform.forward.z));
             return new Vector2(cam.orthographicSize * cam.aspect, cam.orthographicSize / facing);
+        }
+
+        /// <summary>
+        /// Half the width and half the height of the smallest rectangle, lined up with the world X and Y
+        /// axes, that contains all the ground the camera can see. A turned view shows a turned rectangle
+        /// of ground, and anything laid out along the world axes (prop chunks, the haze density map, the
+        /// arena limit) needs this box. At yaw 0 it is the same as VisibleLocalHalfExtents.
+        /// </summary>
+        public static Vector2 VisibleHalfExtents(Camera cam)
+        {
+            Vector2 local = VisibleLocalHalfExtents(cam);
+            float rad = ViewYawDegrees(cam) * Mathf.Deg2Rad;
+            float c = Mathf.Abs(Mathf.Cos(rad));
+            float s = Mathf.Abs(Mathf.Sin(rad));
+            return new Vector2((c * local.x) + (s * local.y), (s * local.x) + (c * local.y));
+        }
+
+        /// <summary>
+        /// The camera's real turn around the vertical axis, in degrees. Read from its transform, so it
+        /// is right even before the yaw has been applied. The ground quads use it to turn with the view.
+        /// </summary>
+        public static float ViewYawDegrees(Camera cam)
+        {
+            if (cam == null) return 0f;
+
+            Vector3 right = cam.transform.right;
+            if (Mathf.Abs(right.x) + Mathf.Abs(right.y) < 0.0001f) return 0f;
+            return Mathf.Atan2(right.y, right.x) * Mathf.Rad2Deg;
         }
 
         /// <summary>
@@ -206,6 +293,7 @@ namespace HazeBuster.Utility
         private static void ResetStatics()
         {
             tilt = 0f;
+            yaw = 0f;
             UprightSprites = true;
             billboardMaterial = null;
             flatSpriteMaterial = null;
