@@ -1438,10 +1438,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Core.GameManager
   currentState: 0
-  runDurationToBoss: 600
+  runDurationToBoss: 500
   currentRunTimer: 0
   isBossSpawned: 0
-  totalDewCollected: 0
+  totalDewCollected: 40
   enemiesExtinguished: 0
 --- !u!4 &788715656
 Transform:
