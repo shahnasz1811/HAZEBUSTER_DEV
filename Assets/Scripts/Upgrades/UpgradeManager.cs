@@ -126,7 +126,7 @@ namespace HazeBuster.Upgrades
             CreateBuiltInUpgrade("max_hp", "Reinforced Hazmat Lining", "Increases Max Health by +30 and heals 30 HP.", UpgradeType.MaxHealth, 30f, 4);
 
             // 3. Secondary Weapons
-            CreateBuiltInUpgrade("sprink_unlock", "Deploy Peat Sprinkler", "Equips an automated 360-degree rotating sprinkler.", UpgradeType.UnlockSprinkler, 1f, 1, true);
+            CreateBuiltInUpgrade("sprink_unlock", "Deploy Peat Sprinkler", "Drops a spinning sprinkler where enemies gather. It sprays a ring of water, then packs away.", UpgradeType.UnlockSprinkler, 1f, 1, true);
             CreateBuiltInUpgrade("sprink_firerate", "Sprinkler Motor Overclock", "Increases Peat Sprinkler spin and spray speed by +30%.", UpgradeType.SprinklerFireRate, 0.30f, 4);
             CreateBuiltInUpgrade("sprink_nozzle", "Quad Nozzle Manifold", "Adds +2 additional spray nozzles to the sprinkler.", UpgradeType.SprinklerNozzles, 2f, 3);
 

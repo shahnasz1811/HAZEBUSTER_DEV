@@ -33,7 +33,7 @@ namespace HazeBuster.Weapons
             col.isTrigger = true;
         }
 
-        public void Initialize(Vector2 direction, float projDamage, float projSpeed, float sizeMultiplier, int maxPierce, float knockback)
+        public void Initialize(Vector2 direction, float projDamage, float projSpeed, float sizeMultiplier, int maxPierce, float knockback, float lifetimeOverride = -1f)
         {
             damage = projDamage;
             speed = projSpeed;
@@ -42,7 +42,7 @@ namespace HazeBuster.Weapons
 
             // A pooled projectile is reused, so reset everything left over from its last flight.
             currentPierces = 0;
-            lifeTimer = lifetime;
+            lifeTimer = lifetimeOverride > 0f ? lifetimeOverride : lifetime; // the Peat Sprinkler shortens it to limit its reach
             inFlight = true;
 
             // Scale sprite
