@@ -1,13 +1,13 @@
 using UnityEngine;
 using HazeBuster.Upgrades;
 using HazeBuster.Utility;
-using HazeBuster.Haze;
 
 namespace HazeBuster.Weapons
 {
     /// <summary>
     /// Secondary weapon: every so often it sets down a sprinkler where the enemies are gathering.
     /// The sprinkler spins and sprays a ring of water for a few seconds, then folds away.
+    /// While it is out it also washes the haze away around itself.
     ///
     /// This component stays on the player and only decides WHEN and WHERE to place a sprinkler;
     /// the sprinkler itself is a PeatSprinklerUnit. Where: the group of enemies that would be hit
@@ -27,13 +27,10 @@ namespace HazeBuster.Weapons
         [Tooltip("How far the spray reaches, in units.")]
         public float sprayRange = 6f;
 
-<<<<<<< Updated upstream
         [Header("Haze")]
-        [Tooltip("The sprinkler's spray washes the haze away in a circle of this radius around the player.")]
+        [Tooltip("The sprinkler's spray washes the haze away in a circle of this radius around the placed sprinkler.")]
         public float hazeClearRadius = 3.2f;
 
-        private float currentAngle = 0f;
-=======
         [Header("Deploying (when and where)")]
         [Tooltip("Optional. Your own sprinkler art. Put a child named 'Spinner' in it for the part that rotates. Empty = a simple stand-in is built from the droplet sprite.")]
         public GameObject sprinklerPrefab;
@@ -54,7 +51,6 @@ namespace HazeBuster.Weapons
         private const float LookAheadSeconds = 0.8f;
 
         private float deployTimer;
->>>>>>> Stashed changes
 
         private void Start()
         {
@@ -68,21 +64,7 @@ namespace HazeBuster.Weapons
 
         protected override void Update()
         {
-<<<<<<< Updated upstream
-            base.Update();
-            // Continuous rotation
-            currentAngle += rotationSpeed * Time.deltaTime;
-            if (currentAngle >= 360f) currentAngle -= 360f;
-
-            // The spray washes the haze out of the air around the player while it is running.
-            if (isUnlocked)
-            {
-                HazeClearer.SetFollowPocket(GetInstanceID(), transform.position, hazeClearRadius);
-            }
-        }
-=======
             if (!isUnlocked) return;
->>>>>>> Stashed changes
 
             deployTimer -= Time.deltaTime;
             if (deployTimer > 0f) return;
@@ -140,6 +122,7 @@ namespace HazeBuster.Weapons
             settings.knockback = 3f;
             settings.dropletLifetime = sprayRange / Mathf.Max(0.1f, dropletSpeed);
             settings.duration = activeDuration;
+            settings.hazeClearRadius = hazeClearRadius;
             unit.Begin(settings);
 
             // Tell the Foam Bomb this area is taken while the sprinkler is out.

@@ -1,5 +1,6 @@
 using UnityEngine;
 using HazeBuster.Utility;
+using HazeBuster.Haze;
 
 namespace HazeBuster.Weapons
 {
@@ -27,6 +28,7 @@ namespace HazeBuster.Weapons
             public float knockback;
             public float dropletLifetime;   // seconds in the air: sets how far the spray reaches
             public float duration;          // seconds the sprinkler stays before it folds away
+            public float hazeClearRadius;   // haze is washed away this far around the sprinkler
         }
 
         private const float GrowTime = 0.25f;
@@ -72,6 +74,10 @@ namespace HazeBuster.Weapons
             if (age < GrowTime) scale = age / GrowTime;
             else if (age > settings.duration - ShrinkTime) scale = Mathf.Clamp01((settings.duration - age) / ShrinkTime);
             transform.localScale = fullScale * scale;
+
+            // The spray washes the haze out of the air around the sprinkler.
+            // (The clear pocket removes itself shortly after these calls stop.)
+            HazeClearer.SetFollowPocket(GetInstanceID(), transform.position, settings.hazeClearRadius);
 
             // Spin.
             spinAngle = Mathf.Repeat(spinAngle + settings.rotationSpeed * Time.deltaTime, 360f);

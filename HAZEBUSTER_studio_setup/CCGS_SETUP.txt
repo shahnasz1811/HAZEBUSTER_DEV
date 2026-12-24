@@ -1,0 +1,34 @@
+CLAUDE CODE GAME STUDIOS 1.3.0 - set up for HAZEBUSTER
+Source: https://github.com/Donchitos/Claude-Code-Game-Studios (MIT, commit abc0de7)
+
+YOU NEED
+- Claude Code (needs a paid Claude plan or API billing; not in the Free plan)
+- Git for Windows (provides Bash, which runs the hooks)
+- Python 3
+
+INSTALL
+1. Back up or commit your project first.
+2. Extract everything in this zip into D:\Game_Shah\Rapid_Game\HAZEBUSTER_DEV
+   (CLAUDE.md must sit next to the Assets folder).
+   If Windows asks to replace a file, choose SKIP and check that file by hand.
+3. Open a terminal in that folder and run:  claude
+4. Type:  /adopt        (audits your existing project)
+   or:    /next-step    (suggests one next step)
+
+OPTIONAL, add to your .gitignore
+  .claude/settings.local.json
+  CLAUDE.local.md
+  project.local.yaml
+  production/session-logs/
+  production/session-state/
+OPTIONAL, add to your .gitattributes
+  *.sh text eol=lf
+  *.awk text eol=lf
+
+NOTES
+- Once installed, hooks run automatically when Claude Code starts in the folder.
+  One of them checks GitHub at most once a day for a newer release. To turn that
+  off:  /project-settings --local updates.check=false
+- Left out on purpose: the template's README, .gitignore, .gitattributes,
+  .github, src/ (Unity uses Assets/) and studio-tests/ (tests for the template
+  itself, so /skill-test will not work).

@@ -491,7 +491,7 @@ MonoBehaviour:
   target: {fileID: 54150373}
   slantedView: 1
   tiltAngle: 50
-  yawAngle: 30
+  yawAngle: 24
   cameraDistance: 20
   smoothTime: 0.1
   offset: {x: 0, y: 0, z: -10}
@@ -2895,6 +2895,8 @@ MonoBehaviour:
   puddleDuration: 4
   puddleDPS: 25
   directImpactDamage: 35
+  flightDuration: 0.75
+  searchInterval: 0.1
 --- !u!114 &1798953172
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2921,7 +2923,15 @@ MonoBehaviour:
   dropletSpeed: 8
   dropletSize: 0.8
   pierceCount: 1
+  sprayRange: 6
   hazeClearRadius: 3.2
+  sprinklerPrefab: {fileID: 0}
+  activeDuration: 7
+  deployInterval: 10
+  deployRange: 8
+  minDistanceFromPlayer: 2
+  minEnemiesToDeploy: 2
+  retryDelay: 1
 --- !u!1 &1808792988
 GameObject:
   m_ObjectHideFlags: 0

@@ -6,8 +6,8 @@ namespace HazeBuster.Haze
     /// <summary>
     /// Clear pockets: places where the player's water has washed the haze away.
     ///
-    /// The Foam Bomb puddle adds a pocket where it lands (AddPocket) and the Peat Sprinkler keeps a
-    /// pocket that follows the player (SetFollowPocket). The Water Gun does not clear haze.
+    /// The Foam Bomb puddle adds a pocket where it lands (AddPocket) and a deployed Peat Sprinkler keeps a
+    /// pocket around itself while it is out (SetFollowPocket). The Water Gun does not clear haze.
     /// HazeZoneField reads these when it builds the density map, and for the exposure meter.
     /// Times use Time.time, so pockets freeze while the game is paused.
     /// </summary>
