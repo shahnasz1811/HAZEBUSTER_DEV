@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Core;
 using HazeBuster.Player;
 using HazeBuster.Environment;
@@ -40,6 +41,10 @@ namespace HazeBuster.Enemies
         [Tooltip("Enemies far behind the player are removed to save performance. The boss turns this off.")]
         public bool despawnWhenFar = true;
         public float despawnDistance = 35f;
+
+        [Header("Knockback")]
+        [Tooltip("Heavy enemies and the boss ignore knockback.")]
+        public bool immuneToKnockback = false;
 
         protected Transform playerTransform;
         protected Rigidbody2D rb;
@@ -113,7 +118,7 @@ namespace HazeBuster.Enemies
             if (isDead) return;
 
             currentHealth -= damageAmount;
-            StartCoroutine(FlashHurtRoutine());
+            FlashHurt();
 
             if (currentHealth <= 0f)
             {
@@ -123,7 +128,7 @@ namespace HazeBuster.Enemies
 
         public void ApplyKnockback(Vector2 direction, float force)
         {
-            if (isDead || !gameObject.activeInHierarchy) return;
+            if (immuneToKnockback || isDead || !gameObject.activeInHierarchy) return;
             StartCoroutine(KnockbackRoutine(direction, force));
         }
 
@@ -136,14 +141,16 @@ namespace HazeBuster.Enemies
             isKnockedBack = false;
         }
 
-        protected IEnumerator FlashHurtRoutine()
+        /// <summary>
+        /// Snaps the sprite to the hurt colour, then fades back to normal with DOTween.
+        /// </summary>
+        protected void FlashHurt()
         {
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.color = hurtColor;
-                yield return new WaitForSeconds(0.08f);
-                spriteRenderer.color = originalColor;
-            }
+            if (spriteRenderer == null) return;
+
+            spriteRenderer.DOKill();
+            spriteRenderer.color = hurtColor;
+            spriteRenderer.DOColor(originalColor, 0.12f).SetEase(Ease.Linear).SetLink(gameObject);
         }
 
         protected virtual void OnCollisionStay2D(Collision2D collision)

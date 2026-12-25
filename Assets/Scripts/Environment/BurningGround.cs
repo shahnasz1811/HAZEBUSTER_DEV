@@ -1,5 +1,5 @@
-using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Player;
 
 namespace HazeBuster.Environment
@@ -72,38 +72,27 @@ namespace HazeBuster.Environment
             // The world remembers it: this patch of peat stays damp and recovering when you come back.
             EnvironmentStreamer.AddMark(transform.position, EnvironmentMarkType.Restored);
 
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.color = extinguishedColor;
-            }
-
             // Spawn a reward dew drop for clearing the hazard
             if (dewPrefab != null && Random.value < 0.4f)
             {
                 Instantiate(dewPrefab, transform.position, Quaternion.identity);
             }
 
-            // Fade out
-            StartCoroutine(FadeOutRoutine());
-        }
-
-        private IEnumerator FadeOutRoutine()
-        {
-            yield return new WaitForSeconds(1.5f);
-            float elapsed = 0f;
-            Color c = spriteRenderer != null ? spriteRenderer.color : extinguishedColor;
-
-            while (elapsed < 0.5f)
+            // Cool to the extinguished colour, linger, fade out, then remove
+            Sequence seq = DOTween.Sequence().SetLink(gameObject);
+            if (spriteRenderer != null)
             {
-                elapsed += Time.deltaTime;
-                if (spriteRenderer != null)
-                {
-                    spriteRenderer.color = new Color(c.r, c.g, c.b, Mathf.Lerp(c.a, 0f, elapsed / 0.5f));
-                }
-                yield return null;
+                seq.Append(spriteRenderer.DOColor(extinguishedColor, 0.25f));
+                seq.AppendInterval(1.25f);
+                seq.Append(spriteRenderer.DOFade(0f, 0.5f).SetEase(Ease.Linear));
             }
-
-            Destroy(gameObject);
+            else
+            {
+                seq.AppendInterval(2f);
+            }
+            seq.OnComplete(() => Destroy(gameObject));
         }
+
+        
     }
 }

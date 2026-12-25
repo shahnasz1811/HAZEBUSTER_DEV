@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Core;
 using HazeBuster.MetaProgression;
 
@@ -113,27 +114,24 @@ namespace HazeBuster.Player
         private IEnumerator HurtInvulnerabilityRoutine()
         {
             hurtInvulnerable = true;
-            float elapsed = 0f;
-            float flashInterval = 0.1f;
 
-            while (elapsed < hurtInvulnerabilityDuration)
+            // The flashing is a looping DOTween colour pulse; the coroutine only keeps the timing.
+            if (characterRenderer != null)
             {
-                if (characterRenderer != null)
-                {
-                    characterRenderer.color = hurtColor;
-                    yield return new WaitForSeconds(flashInterval);
-                    characterRenderer.color = normalColor;
-                    yield return new WaitForSeconds(flashInterval);
-                }
-                else
-                {
-                    yield return new WaitForSeconds(flashInterval * 2);
-                }
-                elapsed += flashInterval * 2;
+                characterRenderer.DOKill();
+                characterRenderer.color = normalColor;
+                int pulses = Mathf.Max(2, Mathf.RoundToInt(hurtInvulnerabilityDuration / 0.1f));
+                characterRenderer.DOColor(hurtColor, 0.1f)
+                    .SetEase(Ease.Linear)
+                    .SetLoops(pulses, LoopType.Yoyo)
+                    .SetLink(gameObject);
             }
+
+            yield return new WaitForSeconds(hurtInvulnerabilityDuration);
 
             if (characterRenderer != null)
             {
+                characterRenderer.DOKill();
                 characterRenderer.color = normalColor;
             }
             hurtInvulnerable = false;

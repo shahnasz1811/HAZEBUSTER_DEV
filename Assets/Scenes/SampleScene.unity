@@ -639,6 +639,12 @@ MonoBehaviour:
   descriptionText: {fileID: 2018629340}
   iconImage: {fileID: 0}
   selectButton: {fileID: 565582204}
+  backgroundImage: {fileID: 0}
+  frameImage: {fileID: 0}
+  glowImage: {fileID: 0}
+  rankLabel: {fileID: 0}
+  popInDuration: 0.25
+  popInStagger: 0.06
 --- !u!1 &567522688
 GameObject:
   m_ObjectHideFlags: 0
@@ -1323,6 +1329,12 @@ MonoBehaviour:
   descriptionText: {fileID: 1304038327}
   iconImage: {fileID: 0}
   selectButton: {fileID: 787200321}
+  backgroundImage: {fileID: 0}
+  frameImage: {fileID: 0}
+  glowImage: {fileID: 0}
+  rankLabel: {fileID: 0}
+  popInDuration: 0.25
+  popInStagger: 0.06
 --- !u!1 &788715650
 GameObject:
   m_ObjectHideFlags: 0
@@ -1364,7 +1376,7 @@ MonoBehaviour:
   baseSpawnInterval: 3
   minSpawnInterval: 0.7
   maxEnemiesAlive: 45
-  gracePeriodSeconds: 12
+  gracePeriodSeconds: 3
   rampExponent: 1.8
   startingEnemyCap: 6
   hpScalePerMinute: 0.08
@@ -1407,6 +1419,7 @@ MonoBehaviour:
   waterGun: {fileID: 1798953170}
   peatSprinkler: {fileID: 0}
   foamBombLauncher: {fileID: 0}
+  enableRanks: 1
 --- !u!114 &788715654
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1438,7 +1451,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Core.GameManager
   currentState: 0
-  runDurationToBoss: 500
+  runDurationToBoss: 50
   currentRunTimer: 0
   isBossSpawned: 0
   totalDewCollected: 40
@@ -2188,6 +2201,12 @@ MonoBehaviour:
   descriptionText: {fileID: 772614621}
   iconImage: {fileID: 0}
   selectButton: {fileID: 1348836190}
+  backgroundImage: {fileID: 0}
+  frameImage: {fileID: 0}
+  glowImage: {fileID: 0}
+  rankLabel: {fileID: 0}
+  popInDuration: 0.25
+  popInStagger: 0.06
 --- !u!114 &1348836190
 MonoBehaviour:
   m_ObjectHideFlags: 0

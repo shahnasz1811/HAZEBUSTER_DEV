@@ -18,7 +18,8 @@ namespace HazeBuster.Core
             LevelingUp,
             Paused,
             GameOver,
-            Victory
+            Victory,
+            Cutscene // boss intro and death scenes: the world is frozen, the scene plays on unscaled time
         }
 
         [Header("State")]
@@ -104,6 +105,7 @@ namespace HazeBuster.Core
                     Time.timeScale = 1f;
                     break;
                 case GameState.LevelingUp:
+                case GameState.Cutscene:
                 case GameState.Paused:
                 case GameState.GameOver:
                 case GameState.Victory:
@@ -165,6 +167,24 @@ namespace HazeBuster.Core
             // Save whatever credits the player harvested before falling
             MetaProgression.MetaProgressionManager.Instance?.AddEcoCredits(totalDewCollected);
             SetState(GameState.GameOver);
+        }
+
+        /// <summary>Name of the home screen scene. It must be in the Build Profiles scene list.</summary>
+        public const string HomeSceneName = "MainMenu";
+
+        /// <summary>Goes back to the home screen. Falls back to a restart if there is no MainMenu scene.</summary>
+        public void GoHome()
+        {
+            Time.timeScale = 1f;
+            if (Application.CanStreamedLevelBeLoaded(HomeSceneName))
+            {
+                SceneManager.LoadScene(HomeSceneName);
+            }
+            else
+            {
+                Debug.LogWarning("[HAZEBUSTER] No scene named \"" + HomeSceneName + "\" in the Build Profiles scene list, so Home restarts the run instead.");
+                RestartRun();
+            }
         }
 
         public void RestartRun()

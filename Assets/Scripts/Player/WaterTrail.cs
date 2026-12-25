@@ -1,5 +1,5 @@
-using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Environment;
 using HazeBuster.Enemies;
 
@@ -39,23 +39,11 @@ namespace HazeBuster.Player
 
         private void Start()
         {
-            StartCoroutine(FadeAndDestroyRoutine());
-        }
-
-        private IEnumerator FadeAndDestroyRoutine()
-        {
-            float elapsed = 0f;
-            Color startCol = spriteRenderer.color;
-
-            while (elapsed < lifetime)
-            {
-                elapsed += Time.deltaTime;
-                float alpha = Mathf.Lerp(startCol.a, 0f, elapsed / lifetime);
-                spriteRenderer.color = new Color(startCol.r, startCol.g, startCol.b, alpha);
-                yield return null;
-            }
-
-            Destroy(gameObject);
+            // Fade the puddle out over its lifetime, then remove it.
+            spriteRenderer.DOFade(0f, lifetime)
+                .SetEase(Ease.Linear)
+                .SetLink(gameObject)
+                .OnComplete(() => Destroy(gameObject));
         }
 
         private void OnTriggerEnter2D(Collider2D other)

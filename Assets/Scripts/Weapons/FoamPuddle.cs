@@ -1,5 +1,5 @@
-using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Environment;
 using HazeBuster.Enemies;
 using HazeBuster.Haze;
@@ -48,45 +48,34 @@ namespace HazeBuster.Weapons
             // The foam also washes the haze out of the air around it.
             HazeClearer.AddPocket(transform.position, radius * hazeClearRadiusScale, puddleDuration);
 
-            StartCoroutine(PuddleLifecycle());
+            PlayLifecycle();
         }
 
-        private IEnumerator PuddleLifecycle()
+        /// <summary>
+        /// Expand quickly, douse nearby fires, stay for the rest of the duration, fade out, then remove.
+        /// </summary>
+        private void PlayLifecycle()
         {
-            // Rapid expansion animation
             float expandTime = 0.3f;
-            float elapsed = 0f;
+            float fadeTime = 0.5f;
             float spriteWidth = (sr != null && sr.sprite != null) ? sr.sprite.bounds.size.x : 1f;
             Vector3 targetScale = Vector3.one * (maxRadius * 2f / Mathf.Max(0.01f, spriteWidth));
 
-            while (elapsed < expandTime)
+            transform.localScale = Vector3.zero;
+
+            Sequence seq = DOTween.Sequence().SetLink(gameObject);
+            seq.Append(transform.DOScale(targetScale, expandTime).SetEase(Ease.OutCubic));
+            seq.AppendCallback(ExtinguishOverlappingGround);
+            seq.AppendInterval(Mathf.Max(0f, duration - expandTime - fadeTime));
+            if (sr != null)
             {
-                elapsed += Time.deltaTime;
-                transform.localScale = Vector3.Lerp(Vector3.zero, targetScale, elapsed / expandTime);
-                yield return null;
+                seq.Append(sr.DOFade(0f, fadeTime).SetEase(Ease.Linear));
             }
-            transform.localScale = targetScale;
-
-            // Douse immediate surroundings
-            ExtinguishOverlappingGround();
-
-            // Persist
-            yield return new WaitForSeconds(duration - expandTime - 0.5f);
-
-            // Fade out
-            elapsed = 0f;
-            Color initialColor = sr != null ? sr.color : Color.white;
-            while (elapsed < 0.5f)
+            else
             {
-                elapsed += Time.deltaTime;
-                if (sr != null)
-                {
-                    sr.color = new Color(initialColor.r, initialColor.g, initialColor.b, 1f - (elapsed / 0.5f));
-                }
-                yield return null;
+                seq.AppendInterval(fadeTime);
             }
-
-            Destroy(gameObject);
+            seq.OnComplete(() => Destroy(gameObject));
         }
 
         private void ExtinguishOverlappingGround()

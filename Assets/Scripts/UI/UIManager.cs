@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using DG.Tweening;
 using HazeBuster.Core;
 using HazeBuster.Player;
 using HazeBuster.Upgrades;
@@ -125,6 +126,8 @@ namespace HazeBuster.UI
             if (metaShopPanel != null) metaShopPanel.SetActive(false);
         }
 
+        private int lastShownLevel = 0;
+
         private void FindPlayerReferences()
         {
             GameObject player = GameObject.FindGameObjectWithTag("Player");
@@ -175,7 +178,9 @@ namespace HazeBuster.UI
         {
             if (healthSlider != null)
             {
-                healthSlider.value = Mathf.Clamp01(current / max);
+                // Smooth slide (unscaled time, so the final hit still animates at game over).
+                healthSlider.DOKill();
+                healthSlider.DOValue(Mathf.Clamp01(current / max), 0.2f).SetEase(Ease.OutQuad).SetUpdate(true).SetLink(healthSlider.gameObject);
             }
             if (healthText != null)
             {
@@ -187,11 +192,26 @@ namespace HazeBuster.UI
         {
             if (expSlider != null)
             {
-                expSlider.value = Mathf.Clamp01((float)currentExp / expToNext);
+                float target = Mathf.Clamp01((float)currentExp / expToNext);
+                expSlider.DOKill();
+                if (target < expSlider.value)
+                {
+                    expSlider.value = target; // level-up reset: jump back instead of sliding backwards
+                }
+                else
+                {
+                    expSlider.DOValue(target, 0.15f).SetEase(Ease.OutQuad).SetUpdate(true).SetLink(expSlider.gameObject);
+                }
             }
             if (levelText != null)
             {
                 levelText.text = $"Lv. {level}";
+                if (level != lastShownLevel && lastShownLevel > 0)
+                {
+                    levelText.transform.DOKill(true);
+                    levelText.transform.DOPunchScale(Vector3.one * 0.3f, 0.35f, 6, 0.5f).SetUpdate(true).SetLink(levelText.gameObject);
+                }
+                lastShownLevel = level;
             }
         }
 
@@ -228,7 +248,7 @@ namespace HazeBuster.UI
             return false;
         }
 
-        private void ShowLevelUpPanel(List<UpgradeData> upgrades)
+        private void ShowLevelUpPanel(List<UpgradeOffer> upgrades)
         {
             if (!HasUsableLevelUpCards())
             {
@@ -270,7 +290,10 @@ namespace HazeBuster.UI
             }
             else if (state == GameManager.GameState.GameOver)
             {
-                if (gameOverPanel != null)
+                // The runtime end screen has the GAME OVER text plus Restart and Home buttons.
+                int dewForCredits = GameManager.Instance != null ? GameManager.Instance.totalDewCollected : 0;
+                EndScreen.Show("GAME OVER", new Color(1f, 0.25f, 0.2f), "Dew harvested: +" + dewForCredits + " Eco-Credits");
+                if (false && gameOverPanel != null)
                 {
                     gameOverPanel.SetActive(true);
                     if (gameOverCreditsText != null && GameManager.Instance != null)
@@ -281,7 +304,9 @@ namespace HazeBuster.UI
             }
             else if (state == GameManager.GameState.Victory)
             {
-                if (victoryPanel != null)
+                int dewForVictory = GameManager.Instance != null ? GameManager.Instance.totalDewCollected : 0;
+                EndScreen.Show("VICTORY", new Color(0.4f, 1f, 0.55f), "Wildfire defeated! +" + (dewForVictory + 100) + " Eco-Credits");
+                if (false && victoryPanel != null)
                 {
                     victoryPanel.SetActive(true);
                     if (victoryCreditsText != null && GameManager.Instance != null)

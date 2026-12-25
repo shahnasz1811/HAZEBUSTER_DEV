@@ -71,11 +71,14 @@ namespace HazeBuster.Boss
                     Release();
                 }
             }
-            // If water hits the fireball, it extinguishes with steam!
-            else if (collision.GetComponent<WaterProjectile>() != null)
-            {
-                Release();
-            }
+            // Boss fireballs cannot be shot down: water passes straight through them.
+            // (Only the boss's death scene puts them out, through Extinguish().)
+        }
+
+        /// <summary>Puts the fireball out at once (used when the boss dies).</summary>
+        public void Extinguish()
+        {
+            Release();
         }
 
         /// <summary>

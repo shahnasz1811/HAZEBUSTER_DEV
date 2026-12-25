@@ -1,4 +1,5 @@
 using UnityEngine;
+using DG.Tweening;
 
 namespace HazeBuster.Utility
 {
@@ -59,6 +60,15 @@ namespace HazeBuster.Utility
         public Vector2 maxBounds = new Vector2(25f, 25f);
 
         private Vector3 currentVelocity = Vector3.zero;
+
+        // Cutscene helpers: shake, and a glide to look at something other than the player.
+        public static CameraFollow Instance { get; private set; }
+        private float shakeStrength;
+        private Vector3 lastShakeOffset;
+        private Tween shakeTween;
+        private float cinematicBlend;
+        private Vector3 cinematicFocus;
+        private Tween blendTween;
         private Camera cam;
 
         // The offset from the look-at point to the camera, and the settings it was built from.
@@ -70,6 +80,7 @@ namespace HazeBuster.Utility
 
         private void Awake()
         {
+            Instance = this;
             cam = GetComponent<Camera>();
             ApplyPerspective();
         }
@@ -201,6 +212,50 @@ namespace HazeBuster.Utility
             return p;
         }
 
+        private void OnDestroy()
+        {
+            if (shakeTween != null) shakeTween.Kill();
+            if (blendTween != null) blendTween.Kill();
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        /// <summary>Shakes the camera. Works while the game is paused. A stronger shake wins over a weaker one.</summary>
+        public void Shake(float strength, float duration)
+        {
+            shakeStrength = Mathf.Max(shakeStrength, strength);
+            if (shakeTween != null) shakeTween.Kill();
+            shakeTween = DOTween.To(() => shakeStrength, v => shakeStrength = v, 0f, duration)
+                .SetEase(Ease.OutQuad).SetUpdate(true).SetLink(gameObject);
+        }
+
+        /// <summary>Glides the view from the player to this ground point (used by cutscenes).</summary>
+        public void FocusOn(Vector2 groundPoint, float duration)
+        {
+            Vector3 point = new Vector3(groundPoint.x, groundPoint.y, 0f);
+            if (clampToArena && ArenaBounds.enabled)
+            {
+                point = ClampToArena(point);
+            }
+            cinematicFocus = point;
+            BlendTo(1f, duration);
+        }
+
+        /// <summary>Glides the view back to the player.</summary>
+        public void ReleaseFocus(float duration)
+        {
+            BlendTo(0f, duration);
+        }
+
+        private void BlendTo(float target, float duration)
+        {
+            if (blendTween != null) blendTween.Kill();
+            blendTween = DOTween.To(() => cinematicBlend, v => cinematicBlend = v, target, duration)
+                .SetEase(Ease.InOutCubic).SetUpdate(true).SetLink(gameObject);
+        }
+
         private void LateUpdate()
         {
             // Settings changed in the Inspector while playing: rebuild the view.
@@ -218,17 +273,37 @@ namespace HazeBuster.Utility
                 return;
             }
 
-            Vector3 targetPosition = GetFocusPoint() + activeOffset;
-
-            if (smoothTime > 0.001f)
+            Vector3 focus = GetFocusPoint();
+            if (cinematicBlend > 0.0001f)
             {
-                // SmoothDamp eliminates the micro-stutter caused by Lerp
-                transform.position = Vector3.SmoothDamp(transform.position, targetPosition, ref currentVelocity, smoothTime);
+                focus = Vector3.Lerp(focus, cinematicFocus, cinematicBlend);
+            }
+            Vector3 targetPosition = focus + activeOffset;
+
+            // Work from the camera's real path, without last frame's shake.
+            Vector3 current = transform.position - lastShakeOffset;
+            Vector3 result;
+
+            if (cinematicBlend > 0.0001f || smoothTime <= 0.001f)
+            {
+                // A cutscene pauses the game (timeScale 0), and SmoothDamp needs game time, so place it directly.
+                result = targetPosition;
+                currentVelocity = Vector3.zero;
             }
             else
             {
-                transform.position = targetPosition;
+                // SmoothDamp eliminates the micro-stutter caused by Lerp
+                result = Vector3.SmoothDamp(current, targetPosition, ref currentVelocity, smoothTime);
             }
+
+            Vector3 shake = Vector3.zero;
+            if (shakeStrength > 0.0001f)
+            {
+                Vector2 r = Random.insideUnitCircle * shakeStrength;
+                shake = (transform.right * r.x) + (transform.up * r.y);
+            }
+            transform.position = result + shake;
+            lastShakeOffset = shake;
         }
     }
 }

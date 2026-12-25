@@ -31,7 +31,11 @@ namespace HazeBuster.Upgrades
         public PeatSprinkler peatSprinkler;
         public FoamBombLauncher foamBombLauncher;
 
-        public event Action<List<UpgradeData>> OnUpgradeSelectionReady;
+        public event Action<List<UpgradeOffer>> OnUpgradeSelectionReady;
+
+        [Header("Ranks")]
+        [Tooltip("Each offered card rolls a rank (Common to Legendary). Look and odds are set in Assets/Resources/UpgradeRanks.")]
+        public bool enableRanks = true;
 
         // Level-ups waiting for a card choice. One big dew pickup can cause several level-ups at once.
         private int pendingSelections = 0;
@@ -157,6 +161,7 @@ namespace HazeBuster.Upgrades
             data.maxApplications = maxApp;
             data.currentApplications = 0;
             data.isUnlockUpgrade = isUnlock;
+            data.autoDescribe = true; // card text is rebuilt from the rank-scaled value
             activePool.Add(data);
         }
 
@@ -185,13 +190,14 @@ namespace HazeBuster.Upgrades
                 return;
             }
             selectionOpen = true;
-            List<UpgradeData> selectedThree = new List<UpgradeData>();
+            List<UpgradeOffer> selectedThree = new List<UpgradeOffer>();
 
             int countToPick = Mathf.Min(3, validUpgrades.Count);
             for (int i = 0; i < countToPick; i++)
             {
                 int randomIndex = UnityEngine.Random.Range(0, validUpgrades.Count);
-                selectedThree.Add(validUpgrades[randomIndex]);
+                UpgradeData picked = validUpgrades[randomIndex];
+                selectedThree.Add(new UpgradeOffer(picked, RollRank(picked)));
                 validUpgrades.RemoveAt(randomIndex);
             }
 
@@ -204,6 +210,13 @@ namespace HazeBuster.Upgrades
             }
 
             OnUpgradeSelectionReady?.Invoke(selectedThree);
+        }
+
+        /// <summary>Rolls the rank of one offered card. Upgrades that cannot have a rank are always Common.</summary>
+        private UpgradeRank RollRank(UpgradeData upgrade)
+        {
+            if (!enableRanks || !UpgradeRankRules.IsRankable(upgrade)) return UpgradeRank.Common;
+            return UpgradeRankLibrary.Instance.RollRank();
         }
 
         private List<UpgradeData> GetValidUpgrades()
@@ -230,10 +243,38 @@ namespace HazeBuster.Upgrades
             return valid;
         }
 
+        /// <summary>Applies an upgrade as a plain Common card.</summary>
         public void ApplySelectedUpgrade(UpgradeData upgrade)
         {
+            ApplySelectedUpgrade(new UpgradeOffer(upgrade, UpgradeRank.Common));
+        }
+
+        /// <summary>Applies the chosen card with its rank-scaled value, then shows the next queued level-up or resumes play.</summary>
+        public void ApplySelectedUpgrade(UpgradeOffer offer)
+        {
+            UpgradeData upgrade = offer.data;
             upgrade.currentApplications++;
 
+            // The effect code below reads upgrade.value, so give it a copy that carries the rank-scaled value.
+            UpgradeData effect = upgrade;
+            if (!Mathf.Approximately(offer.value, upgrade.value))
+            {
+                effect = Instantiate(upgrade);
+                effect.value = offer.value;
+            }
+
+            ApplyEffect(effect);
+
+            if (effect != upgrade)
+            {
+                Destroy(effect);
+            }
+
+            AdvanceSelectionQueue();
+        }
+
+        private void ApplyEffect(UpgradeData upgrade)
+        {
             FindReferencesIfNull();
 
             switch (upgrade.upgradeType)
@@ -325,7 +366,10 @@ namespace HazeBuster.Upgrades
                     playerHealth?.Heal(upgrade.value);
                     break;
             }
+        }
 
+        private void AdvanceSelectionQueue()
+        {
             // Show the next queued level-up, or unpause and resume gameplay.
             pendingSelections = Mathf.Max(0, pendingSelections - 1);
             if (pendingSelections > 0)

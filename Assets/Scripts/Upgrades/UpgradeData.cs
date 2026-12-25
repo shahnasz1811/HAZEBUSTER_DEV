@@ -25,5 +25,11 @@ namespace HazeBuster.Upgrades
         public bool isUnlockUpgrade = false; // e.g. Unlocking Sprinkler or Foam Bomb
         public int maxApplications = 5; // How many times this upgrade can be chosen in a single run
         [HideInInspector] public int currentApplications = 0;
+
+        [Header("Ranks")]
+        [Tooltip("If off, this card is always Common. Unlock cards are always Common anyway.")]
+        public bool canHaveRank = true;
+        [Tooltip("Built-in upgrades rewrite their description from the rank-scaled value. Leave off for hand-written text.")]
+        public bool autoDescribe = false;
     }
 }

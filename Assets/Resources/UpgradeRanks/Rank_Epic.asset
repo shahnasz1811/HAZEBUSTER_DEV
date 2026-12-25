@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b046f14ce14f270489fa69e4f5636b09, type: 3}
+  m_Name: Rank_Epic
+  m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Upgrades.UpgradeRankStyle
+  rank: 3
+  displayName: EPIC
+  rollWeight: 4
+  effectMultiplier: 2
+  backgroundSprite: {fileID: 0}
+  backgroundColor: {r: 0.22, g: 0.1, b: 0.33, a: 0.95}
+  frameSprite: {fileID: 0}
+  frameColor: {r: 0.78, g: 0.4, b: 1, a: 1}
+  outlineThickness: 3
+  labelColor: {r: 0.85, g: 0.55, b: 1, a: 1}
+  titleColor: {r: 0.95, g: 0.8, b: 1, a: 1}
+  descriptionColor: {r: 1, g: 1, b: 1, a: 1}
+  glowSprite: {fileID: 0}
+  glowColor: {r: 0.7, g: 0.3, b: 1, a: 0.3}
+  glowSize: 1.35
+  pulseGlow: 1
+  pulseSpeed: 1.8
+  hoverScale: 1.08
+  decorationPrefab: {fileID: 0}

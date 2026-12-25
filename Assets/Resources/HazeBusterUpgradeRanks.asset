@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 95a1a659f04388c498e2ba3f7ee8013b, type: 3}
+  m_Name: HazeBusterUpgradeRanks
+  m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Upgrades.UpgradeRankLibrary
+  common: {fileID: 11400000, guid: bcbbedf9aa4c82c4891e836089901ab8, type: 2}
+  uncommon: {fileID: 11400000, guid: ee9ae7f0cffc7824c89477550f3bcf27, type: 2}
+  rare: {fileID: 11400000, guid: 79d69c95b4f8df5459315170aed3e1bb, type: 2}
+  epic: {fileID: 11400000, guid: 4652a17ec5553154db2afcc07cac242a, type: 2}
+  legendary: {fileID: 11400000, guid: 726ba750e22e1834eb53cb722203a9e1, type: 2}

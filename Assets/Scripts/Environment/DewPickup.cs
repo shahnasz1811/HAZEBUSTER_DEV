@@ -1,5 +1,5 @@
-using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Player;
 using HazeBuster.Utility;
 
@@ -60,7 +60,7 @@ namespace HazeBuster.Environment
             ApplyTierVisuals();
 
             // Gentle initial pop effect when dropped
-            StartCoroutine(PopAnimation());
+            PopAnimation();
         }
 
         public void SetTier(DewTier newTier)
@@ -91,27 +91,13 @@ namespace HazeBuster.Environment
             }
         }
 
-        private IEnumerator PopAnimation()
+        private void PopAnimation()
         {
-            // Little pop outward so it spreads naturally from the defeated enemy
+            // Little arc-hop outward so it spreads naturally from the defeated enemy
             Vector3 popDir = (Vector3)Random.insideUnitCircle * 0.6f;
-            Vector3 startPos = transform.position;
-            Vector3 targetPos = startPos + popDir;
-
-            float elapsed = 0f;
-            float duration = 0.25f;
-
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float t = elapsed / duration;
-                // Arc hop
-                Vector3 current = Vector3.Lerp(startPos, targetPos, t);
-                current.y += Mathf.Sin(t * Mathf.PI) * 0.3f;
-                transform.position = current;
-                yield return null;
-            }
-            transform.position = targetPos;
+            transform.DOJump(transform.position + popDir, 0.3f, 1, 0.25f)
+                .SetEase(Ease.OutQuad)
+                .SetLink(gameObject);
         }
 
         private void Update()

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using DG.Tweening;
 using HazeBuster.Core;
 using HazeBuster.Enemies;
 using HazeBuster.Environment;
@@ -10,8 +11,9 @@ namespace HazeBuster.Boss
 {
     /// <summary>
     /// The Mega Wildfire Nexus: The core Fire Boss that symbolizes the slash-and-burn crisis.
-    /// Multi-phase boss encounter with fireball barrages, ember summons, and ground infernos.
-    /// Defeating this boss cleanses the peatland and triggers VICTORY!
+    /// A huge, slow, heavy-hitting multi-phase boss with fireball barrages, ember summons and ground infernos.
+    /// It cannot be knocked back. It arrives with an intro cutscene (camera shake and name banner) and dies in
+    /// an explosion that ends with the fire being put out. Defeating it triggers VICTORY!
     /// </summary>
     public class FireBoss : EnemyBase
     {
@@ -33,26 +35,45 @@ namespace HazeBuster.Boss
         public GameObject burningGroundPrefab;
         public float attackInterval = 3.5f;
 
+        [Header("Heavy Hitter Tuning")]
+        [Tooltip("The boss is drawn and hit-tested this many times larger than its Art Library size.")]
+        public float sizeMultiplier = 1.7f;
+        [Tooltip("Fireballs are this many times larger than the Fireball prefab.")]
+        public float fireballScale = 1.8f;
+        public float novaDamage = 35f;
+        public float novaSpeed = 5.5f;
+        public float barrageDamage = 45f;
+        public float barrageSpeed = 7.5f;
+
+        [Header("Intro & Death Scenes")]
+        public bool playIntroCutscene = true;
+        public string introTitle = "THE MEGA WILDFIRE NEXUS";
+        public string introSubtitle = "The peatland is burning. Put it out!";
+
         public event Action<float, float> OnBossHealthChanged; // (current, max)
 
         private float attackTimer = 0f;
+        private bool introPlaying = false;
+        private bool dying = false;
 
         // Starting values for a NEW boss. Once the prefab exists, the numbers in its Inspector are the
         // ones used. (They used to be forced in Start() on every spawn, so changing them did nothing.)
         public FireBoss()
         {
             enemyName = "The Mega Wildfire Nexus";
-            maxHealth = 1200f;
-            moveSpeed = 1.2f;
-            contactDamage = 35f;
-            dewDropAmount = 25; // Massive reward for defeating boss
+            maxHealth = 3500f;      // sturdy
+            moveSpeed = 0.9f;       // slow
+            contactDamage = 55f;    // heavy
+            dewDropAmount = 25;     // Massive reward for defeating boss
+            immuneToKnockback = true;
         }
 
         protected override void Awake()
         {
             base.Awake();
             Instance = this;
-            despawnWhenFar = false; // the boss must never vanish when the player runs far away
+            despawnWhenFar = false;      // the boss must never vanish when the player runs far away
+            immuneToKnockback = true;    // too heavy to be pushed around
         }
 
         protected override void Start()
@@ -60,11 +81,52 @@ namespace HazeBuster.Boss
             base.Start(); // fills health from the Inspector's Max Health
 
             OnBossHealthChanged?.Invoke(currentHealth, maxHealth);
+            StartCoroutine(StartupRoutine());
+        }
+
+        /// <summary>
+        /// Freezes the world at once, grows the boss to its full size and plays the intro cutscene.
+        /// </summary>
+        private IEnumerator StartupRoutine()
+        {
+            introPlaying = true;
+
+            if (playIntroCutscene && GameManager.Instance != null)
+            {
+                GameManager.Instance.SetState(GameManager.GameState.Cutscene);
+            }
+
+            // Wait one frame so ArtSlot (which runs later) finishes sizing the sprite, hitbox and shadow
+            // before the scale is changed.
+            yield return null;
+
+            Vector3 finalScale = transform.localScale * sizeMultiplier;
+
+            if (!playIntroCutscene)
+            {
+                transform.localScale = finalScale;
+                introPlaying = false;
+                yield break;
+            }
+
+            transform.localScale = finalScale * 0.05f; // it rises out of the ground during the cutscene
+            BossCutscene.PlayIntro(this, finalScale, introTitle, introSubtitle, EndIntro);
+        }
+
+        private void EndIntro()
+        {
+            introPlaying = false;
+            if (GameManager.Instance != null && GameManager.Instance.currentState == GameManager.GameState.Cutscene)
+            {
+                GameManager.Instance.SetState(GameManager.GameState.Playing);
+            }
         }
 
         protected override void Update()
         {
             base.Update();
+
+            if (introPlaying || dying) return;
 
             if (GameManager.Instance != null && GameManager.Instance.currentState != GameManager.GameState.Playing)
             {
@@ -113,6 +175,9 @@ namespace HazeBuster.Boss
 
         public override void TakeWaterDamage(float damageAmount)
         {
+            // Untouchable while it rises for the intro scene and while it blows up.
+            if (introPlaying || dying) return;
+
             base.TakeWaterDamage(damageAmount);
             OnBossHealthChanged?.Invoke(currentHealth, maxHealth);
         }
@@ -138,14 +203,35 @@ namespace HazeBuster.Boss
             }
         }
 
+        /// <summary>A heavy attack makes the body heave and the camera thump.</summary>
+        private void Telegraph(float shakeStrength, float shakeTime)
+        {
+            transform.DOPunchScale(transform.localScale * 0.12f, 0.35f, 6, 0.6f).SetLink(gameObject);
+
+            if (CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.Shake(shakeStrength, shakeTime);
+            }
+        }
+
+        /// <summary>Spawns one big fireball from the pool. Each reuse gets its size set again.</summary>
+        private FireProjectile SpawnFireball()
+        {
+            GameObject fb = PoolManager.Spawn(fireballPrefab, transform.position, Quaternion.identity);
+            fb.transform.localScale = fireballPrefab.transform.localScale * fireballScale;
+            return fb.GetComponent<FireProjectile>();
+        }
+
         /// <summary>
-        /// Attack 1: Emits an expanding concentric ring of fireballs in 360 degrees.
+        /// Attack 1: Emits an expanding concentric ring of heavy fireballs in 360 degrees.
         /// </summary>
         private IEnumerator AttackFireballNova()
         {
             if (fireballPrefab == null) yield break;
 
-            int count = currentPhase == BossPhase.Phase3_GambutInferno ? 16 : 10;
+            Telegraph(0.35f, 0.45f);
+
+            int count = currentPhase == BossPhase.Phase3_GambutInferno ? 20 : 12;
             float step = 360f / count;
 
             for (int i = 0; i < count; i++)
@@ -154,11 +240,10 @@ namespace HazeBuster.Boss
                 float rad = angle * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
 
-                GameObject fb = PoolManager.Spawn(fireballPrefab, transform.position, Quaternion.identity);
-                FireProjectile fp = fb.GetComponent<FireProjectile>();
+                FireProjectile fp = SpawnFireball();
                 if (fp != null)
                 {
-                    fp.Initialize(dir, 18f, 6.5f);
+                    fp.Initialize(dir, novaDamage, novaSpeed);
                 }
             }
 
@@ -166,7 +251,7 @@ namespace HazeBuster.Boss
         }
 
         /// <summary>
-        /// Attack 2: Rapid stream of fireballs aimed at the player's position.
+        /// Attack 2: Rapid stream of heavy fireballs aimed at the player's position.
         /// </summary>
         private IEnumerator AttackFireBreathBarrage()
         {
@@ -175,17 +260,21 @@ namespace HazeBuster.Boss
             int burstCount = 5;
             for (int i = 0; i < burstCount; i++)
             {
-                if (playerTransform == null) break;
+                if (playerTransform == null || dying) break;
                 Vector2 dir = ((Vector2)(playerTransform.position - transform.position)).normalized;
 
-                GameObject fb = PoolManager.Spawn(fireballPrefab, transform.position, Quaternion.identity);
-                FireProjectile fp = fb.GetComponent<FireProjectile>();
+                FireProjectile fp = SpawnFireball();
                 if (fp != null)
                 {
-                    fp.Initialize(dir, 20f, 9f);
+                    fp.Initialize(dir, barrageDamage, barrageSpeed);
                 }
 
-                yield return new WaitForSeconds(0.2f);
+                if (CameraFollow.Instance != null)
+                {
+                    CameraFollow.Instance.Shake(0.12f, 0.15f);
+                }
+
+                yield return new WaitForSeconds(0.25f);
             }
         }
 
@@ -196,10 +285,12 @@ namespace HazeBuster.Boss
         {
             if (emberMinionPrefab == null) return;
 
-            int spawnCount = 4;
+            Telegraph(0.25f, 0.35f);
+
+            int spawnCount = 6;
             for (int i = 0; i < spawnCount; i++)
             {
-                Vector3 spawnOffset = (Vector3)UnityEngine.Random.insideUnitCircle * 2f;
+                Vector3 spawnOffset = (Vector3)UnityEngine.Random.insideUnitCircle * 3f;
                 Instantiate(emberMinionPrefab, transform.position + spawnOffset, Quaternion.identity);
             }
         }
@@ -211,18 +302,38 @@ namespace HazeBuster.Boss
         {
             if (burningGroundPrefab == null) return;
 
-            int patchCount = 6;
+            Telegraph(0.4f, 0.5f);
+
+            int patchCount = 8;
             for (int i = 0; i < patchCount; i++)
             {
-                Vector3 randomOffset = (Vector3)UnityEngine.Random.insideUnitCircle * 6f;
+                Vector3 randomOffset = (Vector3)UnityEngine.Random.insideUnitCircle * 7f;
                 Instantiate(burningGroundPrefab, transform.position + randomOffset, Quaternion.identity);
             }
         }
 
         protected override void Die()
         {
+            if (dying) return;
+            dying = true;
+
             Debug.Log("<color=green>[FireBoss] Wildfire core extinguished!</color>");
-            base.Die();
+
+            // Stop it hurting anyone and freeze the world for the death scene.
+            foreach (Collider2D c in GetComponentsInChildren<Collider2D>())
+            {
+                c.enabled = false;
+            }
+            rb.linearVelocity = Vector2.zero;
+            GameManager.Instance?.SetState(GameManager.GameState.Cutscene);
+
+            BossCutscene.PlayDeath(this, FinishDeath);
+        }
+
+        /// <summary>Runs when the explosion scene ends: drops the reward, removes the boss, wins the run.</summary>
+        private void FinishDeath()
+        {
+            base.Die(); // dew drops, kill count, remove the boss
             GameManager.Instance?.TriggerVictory();
         }
     }
