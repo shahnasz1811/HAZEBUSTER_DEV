@@ -28,6 +28,7 @@ namespace HazeBuster.Enemies
             contactDamage = 25f;
             dewDropAmount = 1;
             dewDropTier = DewPickup.DewTier.Large; // 20 EXP per defeated heavy Burned Stump!
+            healthDropChance = 0.15f;
         }
 
         protected override void Start()

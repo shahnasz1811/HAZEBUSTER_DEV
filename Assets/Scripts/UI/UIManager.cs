@@ -42,6 +42,10 @@ namespace HazeBuster.UI
         public GameObject levelUpPanel;
         public UpgradeCardUI[] upgradeCards = new UpgradeCardUI[3];
 
+        [Header("Reroll Button (created automatically under the cards when left empty)")]
+        public Button rerollButton;
+        public Text rerollText;
+
         [Header("Game Over & Victory Panels")]
         public GameObject gameOverPanel;
         public Text gameOverCreditsText;
@@ -124,6 +128,8 @@ namespace HazeBuster.UI
             if (victoryPanel != null) victoryPanel.SetActive(false);
             if (bossBarContainer != null) bossBarContainer.SetActive(false);
             if (metaShopPanel != null) metaShopPanel.SetActive(false);
+
+            EnsureRerollButton();
         }
 
         private int lastShownLevel = 0;
@@ -145,6 +151,14 @@ namespace HazeBuster.UI
             UpdateDashIndicator();
             UpdateDewCount();
             CheckBossHUD();
+
+#if ENABLE_LEGACY_INPUT_MANAGER
+            // R rerolls the cards while the level-up menu is open.
+            if (levelUpPanel != null && levelUpPanel.activeSelf && Input.GetKeyDown(KeyCode.R))
+            {
+                OnRerollClicked();
+            }
+#endif
         }
 
         private void UpdateHUDTimer()
@@ -279,6 +293,60 @@ namespace HazeBuster.UI
                         upgradeCards[i].gameObject.SetActive(false);
                     }
                 }
+
+                RefreshRerollButton();
+            }
+        }
+
+        // ------------------------------------------------------------------ reroll button
+
+        /// <summary>Builds the Reroll button under the cards if the scene does not have one.</summary>
+        private void EnsureRerollButton()
+        {
+            if (levelUpPanel == null) return;
+
+            if (rerollButton == null)
+            {
+                Vector2 size = new Vector2(440f, 84f);
+                rerollButton = RuntimeUI.CreateButton(levelUpPanel.transform, "RerollButton", "REROLL", size,
+                    new Color(0.22f, 0.4f, 0.7f, 1f), OnRerollClicked);
+                RuntimeUI.Center(rerollButton.GetComponent<RectTransform>(), size, new Vector2(0f, -335f));
+            }
+            else
+            {
+                rerollButton.onClick.AddListener(OnRerollClicked);
+            }
+
+            if (rerollText == null)
+            {
+                rerollText = rerollButton.GetComponentInChildren<Text>();
+            }
+            if (rerollText != null) rerollText.fontSize = 36;
+        }
+
+        private void OnRerollClicked()
+        {
+            if (UpgradeManager.Instance != null)
+            {
+                UpgradeManager.Instance.TryReroll();
+            }
+        }
+
+        private void RefreshRerollButton()
+        {
+            if (rerollButton == null) return;
+
+            UpgradeManager manager = UpgradeManager.Instance;
+            int left = manager != null ? manager.RerollsRemaining : 0;
+            bool canReroll = manager != null && manager.CanReroll;
+
+            rerollButton.gameObject.SetActive(true);
+            rerollButton.interactable = canReroll;
+            if (rerollText != null)
+            {
+                if (left <= 0) rerollText.text = "NO REROLLS LEFT";
+                else if (!canReroll) rerollText.text = "NO OTHER CARDS  (" + left + ")";
+                else rerollText.text = "REROLL  (" + left + ")   [R]";
             }
         }
 

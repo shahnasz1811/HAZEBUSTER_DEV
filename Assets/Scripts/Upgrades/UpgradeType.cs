@@ -42,6 +42,23 @@ namespace HazeBuster.Upgrades
         SuitHeal,
 
         // Haze event protection
-        RespiratorMask
+        RespiratorMask,
+
+        // Ultimate weapon versions (keep new values at the END: saved assets store these as numbers)
+        UltimateWaterGun,
+        UltimateSprinkler,
+        UltimateFoamBomb,
+
+        // A weapon card: one step of a weapon's 5 upgrades + Ultimate ladder (see WeaponProgression)
+        WeaponCard
+    }
+
+    /// <summary>Which weapon a card belongs to. None = an ordinary stat card.</summary>
+    public enum WeaponKind
+    {
+        None,
+        WaterGun,
+        Sprinkler,
+        FoamBomb
     }
 }

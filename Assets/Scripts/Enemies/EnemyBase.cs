@@ -31,6 +31,8 @@ namespace HazeBuster.Enemies
         [Header("Drop Prefabs & EXP Tier")]
         public GameObject dewPrefab;
         public DewPickup.DewTier dewDropTier = DewPickup.DewTier.Small;
+        [Tooltip("Chance (0 to 1) to leave a health pickup when defeated.")]
+        [Range(0f, 1f)] public float healthDropChance = 0.02f;
 
         [Header("Visuals & Feedback")]
         public SpriteRenderer spriteRenderer;
@@ -201,6 +203,9 @@ namespace HazeBuster.Enemies
                     }
                 }
             }
+
+            HealthPickup.TryDrop(transform.position, healthDropChance,
+                dewPrefab != null ? dewPrefab.GetComponentInChildren<SpriteRenderer>() : spriteRenderer);
 
             GameManager.Instance?.RegisterEnemyDefeated();
             Destroy(gameObject);

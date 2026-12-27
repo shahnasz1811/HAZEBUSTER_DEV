@@ -1376,7 +1376,7 @@ MonoBehaviour:
   baseSpawnInterval: 3
   minSpawnInterval: 0.7
   maxEnemiesAlive: 45
-  gracePeriodSeconds: 3
+  gracePeriodSeconds: 1.5
   rampExponent: 1.8
   startingEnemyCap: 6
   hpScalePerMinute: 0.08
@@ -1399,6 +1399,7 @@ MonoBehaviour:
   waterFrLvl: 0
   visionLvl: 0
   magnetLvl: 0
+  rerollLvl: 0
 --- !u!114 &788715653
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1420,6 +1421,8 @@ MonoBehaviour:
   peatSprinkler: {fileID: 0}
   foamBombLauncher: {fileID: 0}
   enableRanks: 1
+  weaponCardWeight: 2
+  baseRerollsPerRun: 1
 --- !u!114 &788715654
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1451,7 +1454,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HazeBuster.Core.GameManager
   currentState: 0
-  runDurationToBoss: 50
+  runDurationToBoss: 150
   currentRunTimer: 0
   isBossSpawned: 0
   totalDewCollected: 40
@@ -2874,6 +2877,8 @@ MonoBehaviour:
   weaponName: Base Weapon
   weaponLevel: 1
   isUnlocked: 1
+  upgradeTier: 0
+  isUltimate: 0
   baseDamage: 15
   damageMultiplier: 1
   baseFireRate: 2
@@ -2888,6 +2893,9 @@ MonoBehaviour:
   projectileSpeed: 14
   pierceCount: 1
   knockback: 6
+  ultimateRingEvery: 4
+  ultimateRingDroplets: 12
+  ultimateRingDamageScale: 0.7
 --- !u!114 &1798953171
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2903,6 +2911,8 @@ MonoBehaviour:
   weaponName: Base Weapon
   weaponLevel: 1
   isUnlocked: 1
+  upgradeTier: 0
+  isUltimate: 0
   baseDamage: 15
   damageMultiplier: 1
   baseFireRate: 2
@@ -2916,6 +2926,7 @@ MonoBehaviour:
   directImpactDamage: 35
   flightDuration: 0.75
   searchInterval: 0.1
+  canistersPerShot: 1
 --- !u!114 &1798953172
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2931,6 +2942,8 @@ MonoBehaviour:
   weaponName: Base Weapon
   weaponLevel: 1
   isUnlocked: 1
+  upgradeTier: 0
+  isUltimate: 0
   baseDamage: 15
   damageMultiplier: 1
   baseFireRate: 2
@@ -2951,6 +2964,7 @@ MonoBehaviour:
   minDistanceFromPlayer: 2
   minEnemiesToDeploy: 2
   retryDelay: 1
+  sprinklersPerDeploy: 1
 --- !u!1 &1808792988
 GameObject:
   m_ObjectHideFlags: 0

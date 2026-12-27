@@ -29,6 +29,10 @@ namespace HazeBuster.Weapons
         [Tooltip("How often (seconds) the mortar looks for a new target while it is ready to fire.")]
         public float searchInterval = 0.1f;
 
+        [Header("Canisters per shot")]
+        [Tooltip("How many canisters each shot launches. The weapon cards raise this to 2, and the Ultimate to 3.")]
+        public int canistersPerShot = 1;
+
         private Vector3 plannedTarget;
         private bool hasPlannedTarget;
         private float nextSearchTime;
@@ -57,18 +61,42 @@ namespace HazeBuster.Weapons
             if (!hasPlannedTarget) return;
             hasPlannedTarget = false;
 
+            LaunchCanister(plannedTarget);
+
+            // Extra canisters go to a different group of enemies. The first canister is already on the
+            // shared board, so the search prefers somewhere else. If there is nowhere else, they land
+            // around the first one instead of exactly on top of it.
+            Vector3 previous = plannedTarget;
+            for (int i = 1; i < canistersPerShot; i++)
+            {
+                Vector3 extra;
+                bool found = TryPlanTarget(out extra, false);
+                if (!found || Vector2.Distance(extra, previous) < blastRadius * 0.6f)
+                {
+                    Vector2 around = Random.insideUnitCircle.normalized * (blastRadius * 1.3f);
+                    Vector2 scattered = ArenaBounds.Clamp((Vector2)plannedTarget + around, 1f);
+                    extra = new Vector3(scattered.x, scattered.y, 0f);
+                }
+
+                LaunchCanister(extra);
+                previous = extra;
+            }
+        }
+
+        private void LaunchCanister(Vector3 target)
+        {
             GameObject bomb = Instantiate(bombProjectilePrefab, transform.position, Quaternion.identity);
             FoamBombProjectile proj = bomb.GetComponent<FoamBombProjectile>();
             if (proj != null)
             {
-                proj.Initialize(plannedTarget, flightDuration, blastRadius, puddleDuration, puddleDPS * damageMultiplier, FinalDamage);
+                proj.Initialize(target, flightDuration, blastRadius, puddleDuration, puddleDPS * damageMultiplier, FinalDamage);
             }
 
             // Tell the Peat Sprinkler (and the next bomb) this area is taken for a while.
-            WeaponZones.Register(ZoneKind.FoamPuddle, plannedTarget, blastRadius, flightDuration + puddleDuration);
+            WeaponZones.Register(ZoneKind.FoamPuddle, target, blastRadius, flightDuration + puddleDuration);
         }
 
-        private bool TryPlanTarget(out Vector3 target)
+        private bool TryPlanTarget(out Vector3 target, bool allowCursorFallback = true)
         {
             Vector2 origin = transform.position;
 
@@ -90,6 +118,7 @@ namespace HazeBuster.Weapons
 
             // No enemy in range: throw it at the cursor (handy for dousing burning ground).
             target = Vector3.zero;
+            if (!allowCursorFallback) return false;
             if (Camera.main == null) return false;
 
             // Where the cursor points on the ground (a tilted camera cannot use ScreenToWorldPoint for this).
@@ -115,6 +144,40 @@ namespace HazeBuster.Weapons
                     break;
             }
             weaponLevel++;
+        }
+
+        /// <summary>
+        /// The Foam Bomb Mortar's weapon-card ladder. The card texts are in WeaponProgression: keep the numbers in step.
+        /// </summary>
+        public override void ApplyTier(int tier)
+        {
+            switch (tier)
+            {
+                case 1: // Expanding Chemical Agent
+                    blastRadius += 1.0f;
+                    break;
+                case 2: // Rapid Loader
+                    fireRateMultiplier += 0.35f;
+                    break;
+                case 3: // Concentrated Foam
+                    damageMultiplier += 0.50f;
+                    puddleDuration += 2f;
+                    break;
+                case 4: // Twin Canisters
+                    canistersPerShot = Mathf.Max(canistersPerShot, 2);
+                    break;
+                case 5: // Heavy Payload
+                    damageMultiplier += 0.50f;
+                    blastRadius += 0.5f;
+                    break;
+                case 6: // FOAM STORM (Ultimate): everything above stays, and this is added on top
+                    canistersPerShot = Mathf.Max(canistersPerShot, 3);
+                    blastRadius += 1.0f;
+                    damageMultiplier += 0.50f;
+                    puddleDuration += 3f;
+                    break;
+            }
+            MarkTier(tier);
         }
     }
 }

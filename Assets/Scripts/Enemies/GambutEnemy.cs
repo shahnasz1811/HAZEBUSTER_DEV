@@ -25,6 +25,7 @@ namespace HazeBuster.Enemies
             contactDamage = 18f;
             dewDropAmount = 1;
             dewDropTier = DewPickup.DewTier.Medium; // 5 EXP per defeated Gambut monster!
+            healthDropChance = 0.06f;
         }
 
         protected override void Start()

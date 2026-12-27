@@ -1,5 +1,6 @@
 using UnityEngine;
 using DG.Tweening;
+using HazeBuster.Core;
 
 namespace HazeBuster.Utility
 {
@@ -225,6 +226,8 @@ namespace HazeBuster.Utility
         /// <summary>Shakes the camera. Works while the game is paused. A stronger shake wins over a weaker one.</summary>
         public void Shake(float strength, float duration)
         {
+            if (!GameSettings.ScreenShake) return; // the Screen Shake option in the main menu
+
             shakeStrength = Mathf.Max(shakeStrength, strength);
             if (shakeTween != null) shakeTween.Kill();
             shakeTween = DOTween.To(() => shakeStrength, v => shakeStrength = v, 0f, duration)

@@ -5,16 +5,29 @@ using HazeBuster.Core;
 using HazeBuster.Player;
 using HazeBuster.Weapons;
 using HazeBuster.Haze;
+using HazeBuster.MetaProgression;
+using HazeBuster.UI;
 
 namespace HazeBuster.Upgrades
 {
     /// <summary>
-    /// Manages the roguelite upgrade system: rolls 3 random valid cards upon level up,
-    /// presents them to the player, pauses gameplay, and applies the selected perk.
+    /// Manages the roguelite upgrade system: rolls 3 cards on level up, presents them to the player,
+    /// pauses gameplay, and applies the selected perk.
+    ///
+    /// Two kinds of card:
+    ///  - WEAPON cards: each weapon has one card slot with its own ladder. 5 upgrades, then the 6th pick is the
+    ///    weapon's Ultimate version (see WeaponProgression). The two secondary weapons start locked, and their
+    ///    first card unlocks them.
+    ///  - ordinary upgrade cards (vision, speed, health, dash, mask...) that roll a rank (Common to Legendary).
+    ///
+    /// REROLLS: the level-up menu has a Reroll button. Each run starts with a few rerolls
+    /// (Base Rerolls Per Run + the permanent Lab upgrade). A reroll swaps the offered cards for new ones.
     /// </summary>
     public class UpgradeManager : MonoBehaviour
     {
         public static UpgradeManager Instance { get; private set; }
+
+        private const int OffersPerLevelUp = 3;
 
         [Header("ScriptableObject Upgrade Pool (Optional)")]
         public List<UpgradeData> customUpgradePool = new List<UpgradeData>();
@@ -34,12 +47,37 @@ namespace HazeBuster.Upgrades
         public event Action<List<UpgradeOffer>> OnUpgradeSelectionReady;
 
         [Header("Ranks")]
-        [Tooltip("Each offered card rolls a rank (Common to Legendary). Look and odds are set in Assets/Resources/UpgradeRanks.")]
+        [Tooltip("Each offered ordinary card rolls a rank (Common to Legendary). Look and odds are set in Assets/Resources/UpgradeRanks.")]
         public bool enableRanks = true;
+
+        [Header("Weapon Cards")]
+        [Tooltip("How much more likely a weapon card is to be offered than an ordinary upgrade card. 2 = twice as likely.")]
+        public float weaponCardWeight = 2f;
+
+        [Header("Rerolls")]
+        [Tooltip("Rerolls every run starts with. The permanent Lab upgrade (main menu) adds more on top.")]
+        public int baseRerollsPerRun = 1;
+
+        /// <summary>Rerolls left in this run.</summary>
+        public int RerollsRemaining { get; private set; }
+
+        // The three weapon cards (one per weapon). They are not part of the ordinary pool.
+        private readonly Dictionary<WeaponKind, UpgradeData> weaponCards = new Dictionary<WeaponKind, UpgradeData>();
+        private static readonly WeaponKind[] WeaponKinds = { WeaponKind.WaterGun, WeaponKind.Sprinkler, WeaponKind.FoamBomb };
+
+        private struct Candidate
+        {
+            public UpgradeData data;
+            public WeaponKind kind;
+            public int tier;
+            public float weight;
+            public string key;
+        }
 
         // Level-ups waiting for a card choice. One big dew pickup can cause several level-ups at once.
         private int pendingSelections = 0;
         private bool selectionOpen = false;
+        private List<UpgradeOffer> currentOffers;
 
         private void Awake()
         {
@@ -65,11 +103,19 @@ namespace HazeBuster.Upgrades
             FindReferencesIfNull();
             InitializeUpgradePool();
             LockSecondaryWeapons();
+            ResetRerolls();
+        }
+
+        /// <summary>A new run starts with the base rerolls plus whatever the Lab upgrade gives.</summary>
+        private void ResetRerolls()
+        {
+            int labBonus = MetaProgressionManager.Instance != null ? MetaProgressionManager.Instance.GetRerollBonus() : 0;
+            RerollsRemaining = Mathf.Max(0, baseRerollsPerRun) + labBonus;
         }
 
         /// <summary>
         /// The Peat Sprinkler and Foam Mortar start locked and switched off. A weapon component that is
-        /// disabled never runs Update, so the unlock card must switch it on (see ApplySelectedUpgrade).
+        /// disabled never runs Update, so the unlock card must switch it on (see ApplyWeaponCard).
         /// </summary>
         private void LockSecondaryWeapons()
         {
@@ -103,6 +149,7 @@ namespace HazeBuster.Upgrades
         private void InitializeUpgradePool()
         {
             activePool.Clear();
+            CreateWeaponCards();
 
             if (customUpgradePool != null && customUpgradePool.Count > 0)
             {
@@ -115,38 +162,22 @@ namespace HazeBuster.Upgrades
                 return;
             }
 
-            // Default balanced built-in upgrades:
-            // 1. Water Gun Primary Upgrades
-            CreateBuiltInUpgrade("wg_firerate", "Rapid Pressure Valve", "Increases Water Gun firing speed by +25%.", UpgradeType.WaterGunFireRate, 0.25f, 5);
-            CreateBuiltInUpgrade("wg_damage", "High-Velocity Jet", "Increases Water Gun droplet damage by +30%.", UpgradeType.WaterGunDamage, 0.30f, 5);
-            CreateBuiltInUpgrade("wg_multishot", "Dual Stream Splitter", "Adds +1 additional water stream in a fan spread.", UpgradeType.WaterGunMultishot, 1f, 4);
-            CreateBuiltInUpgrade("wg_size", "Mega Water Bolts", "Enlarges water projectiles by +40% for easier dousing.", UpgradeType.WaterGunSize, 0.40f, 4);
-            CreateBuiltInUpgrade("wg_pierce", "Drilling Stream", "Water droplets pierce through +1 additional burning enemy.", UpgradeType.WaterGunPierce, 1f, 3);
+            // Ordinary upgrade cards. The weapons' own upgrades are weapon cards now (see CreateWeaponCards),
+            // and healing comes from health pickups dropped by enemies, not from a card.
 
-            // 2. Vision & Utility
+            // 1. Vision & Utility
             CreateBuiltInUpgrade("vis_radius", "Halogen High-Beam", "Expands your vision light circle through the haze by +2.0m.", UpgradeType.VisionRadius, 2.0f, 4);
             CreateBuiltInUpgrade("pickup_range", "Hydro-Vacuum Tank", "Expands Morning Dew pickup magnet range by +1.2m.", UpgradeType.PickupRange, 1.2f, 4);
             CreateBuiltInUpgrade("move_speed", "Pneumatic Boots", "Increases Scientist movement speed by +15%.", UpgradeType.PlayerSpeed, 0.15f, 4);
             CreateBuiltInUpgrade("max_hp", "Reinforced Hazmat Lining", "Increases Max Health by +30 and heals 30 HP.", UpgradeType.MaxHealth, 30f, 4);
 
-            // 3. Secondary Weapons
-            CreateBuiltInUpgrade("sprink_unlock", "Deploy Peat Sprinkler", "Drops a spinning sprinkler where enemies gather. It sprays a ring of water, then packs away.", UpgradeType.UnlockSprinkler, 1f, 1, true);
-            CreateBuiltInUpgrade("sprink_firerate", "Sprinkler Motor Overclock", "Increases Peat Sprinkler spin and spray speed by +30%.", UpgradeType.SprinklerFireRate, 0.30f, 4);
-            CreateBuiltInUpgrade("sprink_nozzle", "Quad Nozzle Manifold", "Adds +2 additional spray nozzles to the sprinkler.", UpgradeType.SprinklerNozzles, 2f, 3);
-
-            CreateBuiltInUpgrade("foam_unlock", "Chemical Foam Mortar", "Equips a mortar that launches extinguishing foam canisters.", UpgradeType.UnlockFoamBomb, 1f, 1, true);
-            CreateBuiltInUpgrade("foam_radius", "Expanding Chemical Agent", "Increases Foam Bomb puddle radius by +1.5m.", UpgradeType.FoamBombRadius, 1.5f, 3);
-
-            // 4. Dash Evolutions
+            // 2. Dash Evolutions
             CreateBuiltInUpgrade("dash_hydro", "Hydro-Dash Trail", "Dashing leaves an extinguishing water puddle that douses burning ground.", UpgradeType.DashHydroTrail, 1f, 1, true);
             CreateBuiltInUpgrade("dash_steam", "Steam Burst Exhaust", "Dashing releases a blast of steam that knocks back nearby embers.", UpgradeType.DashSteamBurst, 1f, 1, true);
             CreateBuiltInUpgrade("dash_charge", "Auxiliary Water Reservoir", "Grants +1 additional Dash charge for quick evasions.", UpgradeType.DashExtraCharge, 1f, 2);
             CreateBuiltInUpgrade("dash_cd", "Hydraulic Recoil Valve", "Reduces Dash cooldown by 20%.", UpgradeType.DashCooldown, 0.20f, 3);
 
-            // 5. Emergency Maintenance
-            CreateBuiltInUpgrade("suit_heal", "Emergency Suit Coolant", "Instantly restores 45 suit integrity (HP).", UpgradeType.SuitHeal, 45f, 99);
-
-            // 6. Haze protection
+            // 3. Haze protection
             CreateBuiltInUpgrade("haze_mask", "Respirator Filter Mask", "Smog exposure builds up 20% slower during haze events.", UpgradeType.RespiratorMask, 0.20f, 3);
         }
 
@@ -165,6 +196,24 @@ namespace HazeBuster.Upgrades
             activePool.Add(data);
         }
 
+        /// <summary>One weapon card per weapon. Which step it offers comes from the weapon's own progress.</summary>
+        private void CreateWeaponCards()
+        {
+            weaponCards.Clear();
+            for (int i = 0; i < WeaponKinds.Length; i++)
+            {
+                WeaponKind kind = WeaponKinds[i];
+                UpgradeData card = ScriptableObject.CreateInstance<UpgradeData>();
+                card.upgradeId = "weapon_" + kind;
+                card.title = WeaponProgression.DisplayName(kind);
+                card.upgradeType = UpgradeType.WeaponCard;
+                card.weaponKind = kind;
+                card.maxApplications = WeaponProgression.UltimateTier + 1;
+                card.canHaveRank = false; // weapon cards have fixed effects
+                weaponCards[kind] = card;
+            }
+        }
+
         public void TriggerUpgradeSelection()
         {
             // Each level-up is queued and its 3 cards are shown one after the other.
@@ -180,36 +229,183 @@ namespace HazeBuster.Upgrades
             // Pause the entire game!
             GameManager.Instance?.SetState(GameManager.GameState.LevelingUp);
 
-            List<UpgradeData> validUpgrades = GetValidUpgrades();
-            if (validUpgrades.Count == 0)
+            List<UpgradeOffer> offers = RollOffers(null);
+            if (offers.Count == 0)
             {
                 // Nothing left to offer: skip the queue instead of showing an empty menu.
                 pendingSelections = 0;
                 selectionOpen = false;
+                currentOffers = null;
                 GameManager.Instance?.SetState(GameManager.GameState.Playing);
                 return;
             }
             selectionOpen = true;
-            List<UpgradeOffer> selectedThree = new List<UpgradeOffer>();
-
-            int countToPick = Mathf.Min(3, validUpgrades.Count);
-            for (int i = 0; i < countToPick; i++)
-            {
-                int randomIndex = UnityEngine.Random.Range(0, validUpgrades.Count);
-                UpgradeData picked = validUpgrades[randomIndex];
-                selectedThree.Add(new UpgradeOffer(picked, RollRank(picked)));
-                validUpgrades.RemoveAt(randomIndex);
-            }
+            currentOffers = offers;
 
             // Safety net: if nothing is listening, no menu can ever be shown and the paused game would never resume.
             if (OnUpgradeSelectionReady == null)
             {
                 Debug.LogError("[HAZEBUSTER] Nothing is listening for level-ups (no UIManager in the scene?). The first upgrade is picked automatically so the game does not freeze.");
-                ApplySelectedUpgrade(selectedThree[0]);
+                ApplySelectedUpgrade(offers[0]);
                 return;
             }
 
-            OnUpgradeSelectionReady?.Invoke(selectedThree);
+            OnUpgradeSelectionReady.Invoke(offers);
+        }
+
+        // ------------------------------------------------------------------ rolling cards
+
+        /// <summary>
+        /// Builds the 3 cards of one level-up.
+        /// An Ultimate that is ready is always offered (up to 2 of them), so it can never hide for many level-ups.
+        /// The other slots are picked at random, weapon cards weighing more than ordinary cards.
+        /// Cards whose key is in "avoid" (the ones just shown, on a reroll) are skipped while anything else is left.
+        /// </summary>
+        private List<UpgradeOffer> RollOffers(HashSet<string> avoid)
+        {
+            List<Candidate> pool = new List<Candidate>();
+            List<Candidate> ultimates = new List<Candidate>();
+            BuildPool(pool, ultimates);
+
+            List<UpgradeOffer> offers = new List<UpgradeOffer>(OffersPerLevelUp);
+
+            int maxUltimateSlots = OffersPerLevelUp - 1;
+            while (offers.Count < maxUltimateSlots && ultimates.Count > 0)
+            {
+                int index = UnityEngine.Random.Range(0, ultimates.Count);
+                offers.Add(ToOffer(ultimates[index]));
+                ultimates.RemoveAt(index);
+            }
+
+            while (offers.Count < OffersPerLevelUp && pool.Count > 0)
+            {
+                int index = PickWeighted(pool, avoid);
+                offers.Add(ToOffer(pool[index]));
+                pool.RemoveAt(index);
+            }
+
+            // A pool of only ultimates (nothing else left): fill the remaining slots with them.
+            while (offers.Count < OffersPerLevelUp && ultimates.Count > 0)
+            {
+                int index = UnityEngine.Random.Range(0, ultimates.Count);
+                offers.Add(ToOffer(ultimates[index]));
+                ultimates.RemoveAt(index);
+            }
+
+            return offers;
+        }
+
+        /// <summary>Every card that could be offered right now. Ready Ultimates are listed separately.</summary>
+        private void BuildPool(List<Candidate> pool, List<Candidate> ultimates)
+        {
+            FindReferencesIfNull();
+
+            for (int i = 0; i < WeaponKinds.Length; i++)
+            {
+                WeaponKind kind = WeaponKinds[i];
+                WeaponBase weapon = GetWeapon(kind);
+                UpgradeData card;
+                if (weapon == null || !weaponCards.TryGetValue(kind, out card)) continue;
+
+                if (!weapon.isUnlocked)
+                {
+                    pool.Add(MakeWeaponCandidate(card, kind, 0)); // "new weapon" card
+                    continue;
+                }
+
+                int tier = weapon.upgradeTier;
+                if (tier >= WeaponProgression.UltimateTier) continue; // already has its Ultimate
+
+                if (tier >= WeaponProgression.UpgradeTiers)
+                {
+                    ultimates.Add(MakeWeaponCandidate(card, kind, WeaponProgression.UltimateTier));
+                }
+                else
+                {
+                    pool.Add(MakeWeaponCandidate(card, kind, tier + 1));
+                }
+            }
+
+            foreach (UpgradeData up in GetValidUpgrades())
+            {
+                Candidate c = new Candidate();
+                c.data = up;
+                c.kind = WeaponKind.None;
+                c.weight = 1f;
+                c.key = up.upgradeId;
+                pool.Add(c);
+            }
+        }
+
+        private Candidate MakeWeaponCandidate(UpgradeData card, WeaponKind kind, int tier)
+        {
+            Candidate c = new Candidate();
+            c.data = card;
+            c.kind = kind;
+            c.tier = tier;
+            c.weight = Mathf.Max(0.01f, weaponCardWeight);
+            c.key = "weapon:" + kind;
+            return c;
+        }
+
+        private UpgradeOffer ToOffer(Candidate c)
+        {
+            if (c.kind != WeaponKind.None)
+            {
+                return new UpgradeOffer(c.data, c.kind, c.tier);
+            }
+            return new UpgradeOffer(c.data, RollRank(c.data));
+        }
+
+        private static string OfferKey(UpgradeOffer offer)
+        {
+            return offer.IsWeaponCard ? "weapon:" + offer.weaponKind : offer.data.upgradeId;
+        }
+
+        /// <summary>Weighted random pick. Skips the avoided cards as long as at least one other card is left.</summary>
+        private static int PickWeighted(List<Candidate> pool, HashSet<string> avoid)
+        {
+            bool skipAvoided = false;
+            if (avoid != null && avoid.Count > 0)
+            {
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    if (!avoid.Contains(pool[i].key))
+                    {
+                        skipAvoided = true;
+                        break;
+                    }
+                }
+            }
+
+            float total = 0f;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                if (skipAvoided && avoid.Contains(pool[i].key)) continue;
+                total += Mathf.Max(0.01f, pool[i].weight);
+            }
+
+            float roll = UnityEngine.Random.value * total;
+            int last = 0;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                if (skipAvoided && avoid.Contains(pool[i].key)) continue;
+                last = i;
+                roll -= Mathf.Max(0.01f, pool[i].weight);
+                if (roll <= 0f) return i;
+            }
+            return last;
+        }
+
+        private WeaponBase GetWeapon(WeaponKind kind)
+        {
+            switch (kind)
+            {
+                case WeaponKind.WaterGun: return waterGun;
+                case WeaponKind.Sprinkler: return peatSprinkler;
+                case WeaponKind.FoamBomb: return foamBombLauncher;
+                default: return null;
+            }
         }
 
         /// <summary>Rolls the rank of one offered card. Upgrades that cannot have a rank are always Common.</summary>
@@ -227,7 +423,7 @@ namespace HazeBuster.Upgrades
             {
                 if (up.currentApplications >= up.maxApplications) continue;
 
-                // Weapon dependency checks
+                // Weapon dependency checks (for custom upgrade assets that still use the old per-stat weapon cards)
                 if (up.upgradeType == UpgradeType.SprinklerFireRate || up.upgradeType == UpgradeType.SprinklerNozzles || up.upgradeType == UpgradeType.SprinklerDamage)
                 {
                     if (peatSprinkler == null || !peatSprinkler.isUnlocked) continue;
@@ -243,15 +439,76 @@ namespace HazeBuster.Upgrades
             return valid;
         }
 
+        // ------------------------------------------------------------------ rerolls
+
+        /// <summary>True when the menu is open, a reroll is left, and there is at least one card that is not on screen yet.</summary>
+        public bool CanReroll
+        {
+            get { return selectionOpen && RerollsRemaining > 0 && HasCardsNotShown(); }
+        }
+
+        /// <summary>
+        /// Swaps the 3 cards on screen for new ones and uses up one reroll. It does not use up the level-up:
+        /// the player still picks one card. Returns false if no reroll could be done.
+        /// </summary>
+        public bool TryReroll()
+        {
+            if (!CanReroll) return false;
+
+            HashSet<string> shown = new HashSet<string>();
+            for (int i = 0; i < currentOffers.Count; i++)
+            {
+                shown.Add(OfferKey(currentOffers[i]));
+            }
+
+            List<UpgradeOffer> fresh = RollOffers(shown);
+            if (fresh.Count == 0) return false;
+
+            RerollsRemaining--;
+            currentOffers = fresh;
+            OnUpgradeSelectionReady?.Invoke(fresh);
+            return true;
+        }
+
+        private bool HasCardsNotShown()
+        {
+            if (currentOffers == null) return false;
+
+            HashSet<string> shown = new HashSet<string>();
+            for (int i = 0; i < currentOffers.Count; i++)
+            {
+                shown.Add(OfferKey(currentOffers[i]));
+            }
+
+            List<Candidate> pool = new List<Candidate>();
+            List<Candidate> ultimates = new List<Candidate>();
+            BuildPool(pool, ultimates);
+
+            for (int i = 0; i < pool.Count; i++)
+            {
+                if (!shown.Contains(pool[i].key)) return true;
+            }
+            return false;
+        }
+
+        // ------------------------------------------------------------------ applying the pick
+
         /// <summary>Applies an upgrade as a plain Common card.</summary>
         public void ApplySelectedUpgrade(UpgradeData upgrade)
         {
             ApplySelectedUpgrade(new UpgradeOffer(upgrade, UpgradeRank.Common));
         }
 
-        /// <summary>Applies the chosen card with its rank-scaled value, then shows the next queued level-up or resumes play.</summary>
+        /// <summary>Applies the chosen card, then shows the next queued level-up or resumes play.</summary>
         public void ApplySelectedUpgrade(UpgradeOffer offer)
         {
+            if (offer.IsWeaponCard)
+            {
+                ApplyWeaponCard(offer);
+                AdvanceSelectionQueue();
+                return;
+            }
+
             UpgradeData upgrade = offer.data;
             upgrade.currentApplications++;
 
@@ -271,6 +528,28 @@ namespace HazeBuster.Upgrades
             }
 
             AdvanceSelectionQueue();
+        }
+
+        private void ApplyWeaponCard(UpgradeOffer offer)
+        {
+            FindReferencesIfNull();
+            WeaponBase weapon = GetWeapon(offer.weaponKind);
+            if (weapon == null) return;
+
+            if (offer.weaponTier <= 0)
+            {
+                // The "new weapon" card of a secondary weapon.
+                weapon.isUnlocked = true;
+                weapon.enabled = true; // a disabled weapon never fires
+                return;
+            }
+
+            weapon.ApplyTier(offer.weaponTier);
+
+            if (offer.IsUltimate)
+            {
+                UltimateBanner.Show(offer.Title, "ULTIMATE WEAPON UNLOCKED", WeaponProgression.AccentColor(offer.weaponKind));
+            }
         }
 
         private void ApplyEffect(UpgradeData upgrade)
@@ -363,6 +642,7 @@ namespace HazeBuster.Upgrades
                     break;
 
                 case UpgradeType.SuitHeal:
+                    // No longer a card: healing is a pickup now. Kept so custom assets that still use it work.
                     playerHealth?.Heal(upgrade.value);
                     break;
             }
@@ -378,6 +658,7 @@ namespace HazeBuster.Upgrades
                 return;
             }
             selectionOpen = false;
+            currentOffers = null;
             GameManager.Instance?.SetState(GameManager.GameState.Playing);
         }
     }

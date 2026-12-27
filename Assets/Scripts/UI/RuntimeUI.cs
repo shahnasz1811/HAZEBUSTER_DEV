@@ -135,5 +135,91 @@ namespace HazeBuster.UI
             });
             return button;
         }
+
+        /// <summary>
+        /// A horizontal slider from 0 to 1, built from code. onChanged is called while it is dragged
+        /// (not for the starting value).
+        /// </summary>
+        public static Slider CreateSlider(Transform parent, string name, Vector2 size, float value, Action<float> onChanged)
+        {
+            RectTransform root = CreateRect(parent, name);
+            root.sizeDelta = size;
+
+            float barHeight = size.y * 0.4f;
+
+            Image background = CreateImage(root, "Background", new Color(0.25f, 0.17f, 0.14f, 1f));
+            RectTransform bgRect = background.rectTransform;
+            bgRect.anchorMin = new Vector2(0f, 0.5f);
+            bgRect.anchorMax = new Vector2(1f, 0.5f);
+            bgRect.pivot = new Vector2(0.5f, 0.5f);
+            bgRect.sizeDelta = new Vector2(0f, barHeight);
+            bgRect.anchoredPosition = Vector2.zero;
+
+            // The fill grows from the left; it stops short of the edges so the handle never leaves the bar.
+            RectTransform fillArea = CreateRect(root, "Fill Area");
+            fillArea.anchorMin = new Vector2(0f, 0.5f);
+            fillArea.anchorMax = new Vector2(1f, 0.5f);
+            fillArea.pivot = new Vector2(0.5f, 0.5f);
+            fillArea.sizeDelta = new Vector2(-size.y, barHeight);
+            fillArea.anchoredPosition = Vector2.zero;
+
+            Image fill = CreateImage(fillArea, "Fill", new Color(1f, 0.55f, 0.2f, 1f));
+            fill.raycastTarget = false;
+            fill.rectTransform.anchorMin = new Vector2(0f, 0f);
+            fill.rectTransform.anchorMax = new Vector2(0f, 1f);
+            fill.rectTransform.sizeDelta = new Vector2(10f, 0f);
+
+            RectTransform handleArea = CreateRect(root, "Handle Slide Area");
+            handleArea.anchorMin = Vector2.zero;
+            handleArea.anchorMax = Vector2.one;
+            handleArea.offsetMin = new Vector2(size.y * 0.5f, 0f);
+            handleArea.offsetMax = new Vector2(-size.y * 0.5f, 0f);
+
+            Image handle = CreateImage(handleArea, "Handle", Color.white);
+            handle.rectTransform.anchorMin = new Vector2(0f, 0f);
+            handle.rectTransform.anchorMax = new Vector2(0f, 1f);
+            handle.rectTransform.sizeDelta = new Vector2(size.y * 0.6f, 0f);
+
+            Slider slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.wholeNumbers = false;
+            slider.navigation = new Navigation { mode = Navigation.Mode.None };
+            slider.value = Mathf.Clamp01(value);
+            slider.onValueChanged.AddListener(v =>
+            {
+                if (onChanged != null) onChanged(v);
+            });
+            return slider;
+        }
+
+        private static int escapeFrame = -1;
+
+        /// <summary>
+        /// True once per frame when Escape was pressed and nothing else has used it yet. Menu screens call this so
+        /// that one Escape press closes only the top screen and does not also trigger the screen below it.
+        /// </summary>
+        public static bool ConsumeEscape()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.GetKeyDown(KeyCode.Escape) && escapeFrame != Time.frameCount)
+            {
+                escapeFrame = Time.frameCount;
+                return true;
+            }
+#endif
+            return false;
+        }
+
+        // Static fields survive a play session when Domain Reload is switched off.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            escapeFrame = -1;
+        }
     }
 }

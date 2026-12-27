@@ -155,6 +155,7 @@ namespace HazeBuster.Core
             runEnded = true;
             Debug.Log("<color=green>[HAZEBUSTER] VICTORY! The Peatland Wildfire has been extinguished!</color>");
             // Award meta-currency
+            MetaProgression.SaveSlots.RecordRun(currentRunTimer, true, totalDewCollected);
             MetaProgression.MetaProgressionManager.Instance?.AddEcoCredits(totalDewCollected + 100);
             SetState(GameState.Victory);
         }
@@ -165,6 +166,7 @@ namespace HazeBuster.Core
             runEnded = true;
             Debug.Log("<color=red>[HAZEBUSTER] Mission Failed. The haze consumed the peatland.</color>");
             // Save whatever credits the player harvested before falling
+            MetaProgression.SaveSlots.RecordRun(currentRunTimer, false, totalDewCollected);
             MetaProgression.MetaProgressionManager.Instance?.AddEcoCredits(totalDewCollected);
             SetState(GameState.GameOver);
         }

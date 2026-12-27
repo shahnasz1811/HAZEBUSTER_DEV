@@ -31,5 +31,9 @@ namespace HazeBuster.Upgrades
         public bool canHaveRank = true;
         [Tooltip("Built-in upgrades rewrite their description from the rank-scaled value. Leave off for hand-written text.")]
         public bool autoDescribe = false;
+
+        [Header("Weapon Card")]
+        [Tooltip("None = an ordinary upgrade card. Anything else makes this the weapon card for that weapon, with its own look and its 5 upgrades + Ultimate steps (see WeaponProgression).")]
+        public WeaponKind weaponKind = WeaponKind.None;
     }
 }

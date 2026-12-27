@@ -27,6 +27,15 @@ namespace HazeBuster.Weapons
         public int pierceCount = 1;
         public float knockback = 6f;
 
+        [Header("Ultimate: Tsunami Cannon")]
+        [Tooltip("Every this many volleys the Ultimate also bursts into a full ring of water.")]
+        public int ultimateRingEvery = 4;
+        public int ultimateRingDroplets = 12;
+        [Tooltip("Ring droplets deal this share of a normal droplet's damage.")]
+        public float ultimateRingDamageScale = 0.7f;
+
+        private int volleyCount = 0;
+
         private void Start()
         {
             weaponName = "Hydro-Blaster Gun";
@@ -73,23 +82,45 @@ namespace HazeBuster.Weapons
             {
                 float currentAngle = startAngle + (i * spreadAngle);
                 Vector2 dir = RotateVector(baseDirection, currentAngle);
+                SpawnDroplet(dir, FinalDamage);
+            }
 
-                GameObject projObj = PoolManager.Spawn(projectilePrefab, firePoint.position, Quaternion.identity);
-                WaterProjectile proj = projObj.GetComponent<WaterProjectile>();
-                if (proj != null)
-                {
-                    proj.Initialize(
-                        dir,
-                        FinalDamage,
-                        projectileSpeed,
-                        projectileSizeMultiplier,
-                        pierceCount,
-                        knockback
-                    );
-                }
+            // The Ultimate also releases a ring of water every few volleys.
+            volleyCount++;
+            if (isUltimate && ultimateRingEvery > 0 && volleyCount % ultimateRingEvery == 0)
+            {
+                FireRing();
             }
 
             SoundManager.Instance?.PlayShootSound();
+        }
+
+        private void SpawnDroplet(Vector2 dir, float damage)
+        {
+            GameObject projObj = PoolManager.Spawn(projectilePrefab, firePoint.position, Quaternion.identity);
+            WaterProjectile proj = projObj != null ? projObj.GetComponent<WaterProjectile>() : null;
+            if (proj != null)
+            {
+                proj.Initialize(
+                    dir,
+                    damage,
+                    projectileSpeed,
+                    projectileSizeMultiplier,
+                    pierceCount,
+                    knockback
+                );
+            }
+        }
+
+        private void FireRing()
+        {
+            int count = Mathf.Max(4, ultimateRingDroplets);
+            float offset = Random.Range(0f, 360f / count); // so the ring does not always hit the same gaps
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (offset + i * (360f / count)) * Mathf.Deg2Rad;
+                SpawnDroplet(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)), FinalDamage * ultimateRingDamageScale);
+            }
         }
 
         private Vector2 RotateVector(Vector2 v, float degrees)
@@ -120,6 +151,40 @@ namespace HazeBuster.Weapons
                     break;
             }
             weaponLevel++;
+        }
+
+        /// <summary>
+        /// The Water Gun's weapon-card ladder. The card texts are in WeaponProgression: keep the numbers in step.
+        /// </summary>
+        public override void ApplyTier(int tier)
+        {
+            switch (tier)
+            {
+                case 1: // Rapid Pressure Valve
+                    fireRateMultiplier += 0.30f;
+                    break;
+                case 2: // High-Velocity Jet
+                    damageMultiplier += 0.40f;
+                    break;
+                case 3: // Dual Stream Splitter
+                    projectileCount += 1;
+                    break;
+                case 4: // Drilling Stream
+                    pierceCount += 1;
+                    projectileSizeMultiplier += 0.40f;
+                    break;
+                case 5: // Max-Pressure Reservoir
+                    fireRateMultiplier += 0.30f;
+                    damageMultiplier += 0.30f;
+                    break;
+                case 6: // TSUNAMI CANNON (Ultimate): everything above stays, and this is added on top
+                    projectileCount += 2;
+                    pierceCount += 2;
+                    projectileSizeMultiplier += 0.40f;
+                    damageMultiplier += 0.30f;
+                    break;
+            }
+            MarkTier(tier);
         }
     }
 }

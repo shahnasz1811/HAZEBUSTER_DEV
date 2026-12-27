@@ -43,6 +43,7 @@ namespace HazeBuster.Core
                 audioSource = gameObject.AddComponent<AudioSource>();
             }
             audioSource.playOnAwake = false;
+            audioSource.volume = GameSettings.SfxVolume; // the Sound Effects slider in Options
         }
 
         private void OnDestroy()

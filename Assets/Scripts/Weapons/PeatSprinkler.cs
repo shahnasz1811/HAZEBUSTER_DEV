@@ -47,6 +47,10 @@ namespace HazeBuster.Weapons
         [Tooltip("When there is nothing worth targeting, look again after this many seconds.")]
         public float retryDelay = 1f;
 
+        [Header("Ultimate: Monsoon Array")]
+        [Tooltip("How many sprinklers each placement sets down. The Ultimate makes this 2.")]
+        public int sprinklersPerDeploy = 1;
+
         // The enemies keep walking while the sprinkler pops up, so aim a little ahead of them.
         private const float LookAheadSeconds = 0.8f;
 
@@ -71,6 +75,13 @@ namespace HazeBuster.Weapons
 
             if (dropletPrefab != null && TryDeploy())
             {
+                // The Ultimate sets down more than one sprinkler. The first one is on the board by now,
+                // so the next ones prefer a different group of enemies.
+                for (int extra = 1; extra < sprinklersPerDeploy; extra++)
+                {
+                    TryDeploy();
+                }
+
                 // A little random spread, so it never settles into a rhythm with the Foam Bomb.
                 deployTimer = deployInterval * Random.Range(0.85f, 1.15f);
             }
@@ -145,6 +156,39 @@ namespace HazeBuster.Weapons
                     break;
             }
             weaponLevel++;
+        }
+
+        /// <summary>
+        /// The Peat Sprinkler's weapon-card ladder. The card texts are in WeaponProgression: keep the numbers in step.
+        /// </summary>
+        public override void ApplyTier(int tier)
+        {
+            switch (tier)
+            {
+                case 1: // Sprinkler Motor Overclock
+                    fireRateMultiplier += 0.30f;
+                    break;
+                case 2: // Quad Nozzle Manifold
+                    nozzleCount += 2;
+                    break;
+                case 3: // Extended Reservoir
+                    activeDuration += 3f;
+                    break;
+                case 4: // Rapid Redeploy
+                    deployInterval *= 0.7f;
+                    break;
+                case 5: // Pressure Boosters
+                    damageMultiplier += 0.40f;
+                    sprayRange += 1.5f;
+                    break;
+                case 6: // MONSOON ARRAY (Ultimate): everything above stays, and this is added on top
+                    nozzleCount += 4;
+                    activeDuration += 3f;
+                    hazeClearRadius *= 1.5f;
+                    sprinklersPerDeploy = 2;
+                    break;
+            }
+            MarkTier(tier);
         }
     }
 }

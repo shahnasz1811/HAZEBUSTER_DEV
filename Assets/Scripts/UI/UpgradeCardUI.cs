@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -12,6 +13,12 @@ namespace HazeBuster.UI
     /// Shows the card's title, description and icon, and dresses the card in the look of its rank
     /// (background, frame, glow, rank label, text colours and optional decoration). All of that comes from the
     /// rank's UpgradeRankStyle asset, so each rank can be restyled on its own.
+    ///
+    /// WEAPON cards look different on purpose, so they are never mistaken for an ordinary upgrade: a coloured
+    /// banner across the top with the weapon's name ("WEAPON - WATER GUN"), the weapon's own colour for the
+    /// frame and glow, a row of level pips (5 upgrades + the Ultimate diamond) and an "UPGRADE 2 / 5" line.
+    /// The Ultimate card is gold. Weapon cards do not roll a rank.
+    ///
     /// Cards pop in one after another and grow slightly on hover (DOTween, unscaled time because the game is
     /// paused while this menu is open).
     /// </summary>
@@ -43,6 +50,24 @@ namespace HazeBuster.UI
         private GameObject currentDecoration;
         private float hoverScale = 1.06f;
 
+        // Weapon card extras (created the first time a weapon card is shown)
+        private Image weaponBanner;
+        private Text weaponLevelText;
+        private RectTransform pipRow;
+        private Image[] pips;
+
+        private static readonly Dictionary<int, UpgradeRankStyle> weaponStyles = new Dictionary<int, UpgradeRankStyle>();
+        private static readonly Color Gold = new Color(1f, 0.8f, 0.25f, 1f);
+        private static readonly Color PipEmpty = new Color(0.25f, 0.28f, 0.32f, 1f);
+        private static readonly Color PipEmptyUltimate = new Color(0.38f, 0.3f, 0.12f, 1f);
+
+        // Static fields survive a play session when Domain Reload is switched off.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            weaponStyles.Clear();
+        }
+
         private void Awake()
         {
             if (selectButton == null)
@@ -69,7 +94,7 @@ namespace HazeBuster.UI
             }
             if (iconImage != null)
             {
-                if (offer.data.icon != null)
+                if (offer.data != null && offer.data.icon != null)
                 {
                     iconImage.sprite = offer.data.icon;
                     iconImage.gameObject.SetActive(true);
@@ -80,7 +105,15 @@ namespace HazeBuster.UI
                 }
             }
 
-            ApplyRankStyle(UpgradeRankLibrary.Instance.GetStyle(offer.rank));
+            if (offer.IsWeaponCard)
+            {
+                ApplyWeaponLook(offer);
+            }
+            else
+            {
+                SetWeaponExtrasVisible(false);
+                ApplyRankStyle(UpgradeRankLibrary.Instance.GetStyle(offer.rank));
+            }
             PlayPopIn();
         }
 
@@ -203,6 +236,144 @@ namespace HazeBuster.UI
                 float top = ((RectTransform)transform).rect.height * 0.5f;
                 RuntimeUI.Center(rankLabel.rectTransform, new Vector2(270f, 30f), new Vector2(0f, top - 22f));
             }
+        }
+
+        // ------------------------------------------------------------------ weapon card look
+
+        private void ApplyWeaponLook(UpgradeOffer offer)
+        {
+            // Reuse the whole rank look pipeline (background, outline, glow, text colours) with a weapon style.
+            ApplyRankStyle(GetWeaponStyle(offer));
+            EnsureWeaponExtras();
+
+            bool ultimate = offer.IsUltimate;
+            Color accent = ultimate ? Gold : WeaponProgression.AccentColor(offer.weaponKind);
+            string weaponName = WeaponProgression.DisplayName(offer.weaponKind).ToUpperInvariant();
+
+            // Banner across the top: tells at a glance that this is a weapon card.
+            weaponBanner.gameObject.SetActive(true);
+            weaponBanner.color = accent;
+            // Sit just behind the label, once. (Moving it every time would swap the two on every other card.)
+            if (weaponBanner.transform.GetSiblingIndex() > rankLabel.transform.GetSiblingIndex())
+            {
+                weaponBanner.transform.SetSiblingIndex(rankLabel.transform.GetSiblingIndex());
+            }
+
+            if (offer.IsNewWeapon) rankLabel.text = "NEW WEAPON";
+            else if (ultimate) rankLabel.text = "ULTIMATE - " + weaponName;
+            else rankLabel.text = "WEAPON - " + weaponName;
+            rankLabel.color = new Color(0.05f, 0.06f, 0.08f, 1f);
+
+            // Level line and pips
+            weaponLevelText.gameObject.SetActive(true);
+            weaponLevelText.color = accent;
+            if (offer.IsNewWeapon) weaponLevelText.text = "NEW WEAPON";
+            else if (ultimate) weaponLevelText.text = "FINAL FORM";
+            else weaponLevelText.text = "UPGRADE " + offer.weaponTier + " / " + WeaponProgression.UpgradeTiers;
+
+            pipRow.gameObject.SetActive(true);
+            int owned = ultimate ? WeaponProgression.UpgradeTiers : Mathf.Max(0, offer.weaponTier - 1);
+            int next = (offer.IsNewWeapon || ultimate) ? -1 : offer.weaponTier - 1;
+            for (int i = 0; i < pips.Length; i++)
+            {
+                bool isUltimatePip = i == WeaponProgression.UpgradeTiers;
+                if (isUltimatePip)
+                {
+                    pips[i].color = ultimate ? Gold : PipEmptyUltimate;
+                }
+                else if (i < owned)
+                {
+                    pips[i].color = accent;
+                }
+                else if (i == next)
+                {
+                    pips[i].color = Color.white; // the step this card gives
+                }
+                else
+                {
+                    pips[i].color = PipEmpty;
+                }
+            }
+        }
+
+        private static UpgradeRankStyle GetWeaponStyle(UpgradeOffer offer)
+        {
+            int key = (int)offer.weaponKind * 2 + (offer.IsUltimate ? 1 : 0);
+            UpgradeRankStyle style;
+            if (weaponStyles.TryGetValue(key, out style) && style != null) return style;
+
+            bool ultimate = offer.IsUltimate;
+            Color accent = ultimate ? Gold : WeaponProgression.AccentColor(offer.weaponKind);
+
+            style = UpgradeRankStyle.CreateDefault(UpgradeRank.Common);
+            style.hideFlags = HideFlags.HideAndDontSave;
+            style.displayName = "WEAPON";
+            Color dark = new Color(0.07f, 0.09f, 0.12f, 0.98f);
+            Color bg = Color.Lerp(dark, accent, ultimate ? 0.28f : 0.18f);
+            bg.a = 0.98f;
+            style.backgroundColor = bg;
+            style.frameColor = accent;
+            style.outlineThickness = ultimate ? 7f : 5f;
+            style.labelColor = new Color(0.05f, 0.06f, 0.08f, 1f);
+            style.titleColor = ultimate ? new Color(1f, 0.95f, 0.6f) : Color.white;
+            style.descriptionColor = new Color(0.92f, 0.95f, 1f);
+            style.glowColor = new Color(accent.r, accent.g, accent.b, ultimate ? 0.5f : 0.3f);
+            style.pulseGlow = true;
+            style.pulseSpeed = ultimate ? 2.4f : 1.6f;
+            style.hoverScale = 1.1f;
+
+            weaponStyles[key] = style;
+            return style;
+        }
+
+        private void EnsureWeaponExtras()
+        {
+            if (weaponBanner == null)
+            {
+                weaponBanner = RuntimeUI.CreateImage(transform, "WeaponBanner", Gold);
+                weaponBanner.raycastTarget = false;
+                RectTransform r = weaponBanner.rectTransform;
+                r.anchorMin = new Vector2(0f, 1f);
+                r.anchorMax = new Vector2(1f, 1f);
+                r.pivot = new Vector2(0.5f, 1f);
+                r.sizeDelta = new Vector2(0f, 40f);
+                r.anchoredPosition = Vector2.zero;
+            }
+
+            if (weaponLevelText == null)
+            {
+                weaponLevelText = RuntimeUI.CreateText(transform, "WeaponLevel", "", 18, Gold, TextAnchor.MiddleCenter, false);
+                RuntimeUI.Center(weaponLevelText.rectTransform, new Vector2(270f, 26f), new Vector2(0f, -98f));
+            }
+
+            if (pipRow == null)
+            {
+                pipRow = RuntimeUI.CreateRect(transform, "WeaponPips");
+                RuntimeUI.Center(pipRow, new Vector2(260f, 28f), new Vector2(0f, -130f));
+
+                int count = WeaponProgression.UpgradeTiers + 1; // 5 upgrade pips + the Ultimate diamond
+                pips = new Image[count];
+                for (int i = 0; i < count; i++)
+                {
+                    bool diamond = i == count - 1;
+                    Image pip = RuntimeUI.CreateImage(pipRow, "Pip" + i, PipEmpty);
+                    pip.raycastTarget = false;
+
+                    RectTransform pr = pip.rectTransform;
+                    pr.sizeDelta = diamond ? new Vector2(22f, 22f) : new Vector2(24f, 24f);
+                    pr.anchoredPosition = new Vector2((i - (count - 1) * 0.5f) * 38f + (diamond ? 8f : 0f), 0f);
+                    if (diamond) pr.localRotation = Quaternion.Euler(0f, 0f, 45f);
+
+                    pips[i] = pip;
+                }
+            }
+        }
+
+        private void SetWeaponExtrasVisible(bool visible)
+        {
+            if (weaponBanner != null) weaponBanner.gameObject.SetActive(visible);
+            if (weaponLevelText != null) weaponLevelText.gameObject.SetActive(visible);
+            if (pipRow != null) pipRow.gameObject.SetActive(visible);
         }
 
         // ------------------------------------------------------------------ animation
